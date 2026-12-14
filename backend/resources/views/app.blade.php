@@ -7,19 +7,19 @@
         <title inertia>{{ config('app.name', 'Laravel') }}</title>
 
         <!-- PWA -->
-        <link rel="manifest" href="/manifest.json">
-        <meta name="theme-color" content="#4f46e5">
+        <link rel="manifest" href="/manifest.json?v=2">
+        <meta name="theme-color" content="#2563eb">
         <meta name="apple-mobile-web-app-capable" content="yes">
         <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
         <meta name="apple-mobile-web-app-title" content="RSMP Chat">
-        <link rel="apple-touch-icon" href="/icons/icon-192x192.png">
-        <link rel="mask-icon" href="/icons/icon.svg" color="#4f46e5">
-        <link rel="icon" type="image/svg+xml" href="/icons/icon.svg">
-        <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192x192.png">
-        <link rel="icon" type="image/png" sizes="512x512" href="/icons/icon-512x512.png">
+        <link rel="apple-touch-icon" href="/icons/icon-192x192.png?v=2">
+        <link rel="mask-icon" href="/icons/icon.svg?v=2" color="#2563eb">
+        <link rel="icon" type="image/svg+xml" href="/icons/icon.svg?v=2">
+        <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192x192.png?v=2">
+        <link rel="icon" type="image/png" sizes="512x512" href="/icons/icon-512x512.png?v=2">
 
         <!-- iOS Splash -->
-        <link rel="apple-touch-startup-image" href="/icons/icon-512x512.png" media="(device-width: 375px)">
+        <link rel="apple-touch-startup-image" href="/icons/icon-512x512.png?v=2" media="(device-width: 375px)">
 
         <!-- Fonts -->
         <link rel="preconnect" href="https://fonts.bunny.net">

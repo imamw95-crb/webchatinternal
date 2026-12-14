@@ -68,10 +68,8 @@ export default function Login({ status }) {
 
                     <div className="relative z-10 mx-auto max-w-lg text-center">
                         <div className="mb-5 flex justify-center">
-                            <div className="flex h-20 w-20 items-center justify-center rounded-2xl bg-white/15 dark:bg-slate-900/15 backdrop-blur-lg">
-                                <svg className="h-10 w-10 text-white" viewBox="0 0 24 24" fill="currentColor">
-                                    <path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H5.17L4 17.17V4h16v12z"/>
-                                </svg>
+                            <div className="flex h-20 w-20 items-center justify-center overflow-hidden rounded-2xl bg-white/10 shadow-lg ring-1 ring-white/25 backdrop-blur-lg">
+                                <img src="/icons/icon-192x192.png?v=2" alt="RSMP Chat" className="h-full w-full object-cover" />
                             </div>
                         </div>
                         <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">

@@ -14,3 +14,20 @@ Broadcast::channel('conversation.{conversationId}', function ($user, $conversati
         ->whereHas('members', fn($q) => $q->where('user_id', $user->id))
         ->exists();
 });
+
+// Presence channel untuk status online per percakapan
+Broadcast::channel('room.{conversationId}', function ($user, $conversationId) {
+    $isMember = Conversation::where('id', $conversationId)
+        ->whereHas('members', fn($q) => $q->where('user_id', $user->id))
+        ->exists();
+
+    if (! $isMember) {
+        return false;
+    }
+
+    return [
+        'id' => $user->id,
+        'name' => $user->name,
+        'username' => $user->username,
+    ];
+});

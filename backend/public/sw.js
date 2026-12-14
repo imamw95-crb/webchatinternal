@@ -1,15 +1,15 @@
-const CACHE_NAME = 'rsmp-chat-v3';
-const STATIC_CACHE = 'rsmp-chat-static-v3';
-const IMAGE_CACHE = 'rsmp-chat-images-v3';
-const FONT_CACHE = 'rsmp-chat-fonts-v3';
+const CACHE_NAME = 'rsmp-chat-v6';
+const STATIC_CACHE = 'rsmp-chat-static-v6';
+const IMAGE_CACHE = 'rsmp-chat-images-v6';
+const FONT_CACHE = 'rsmp-chat-fonts-v6';
 
 const PRECACHE_URLS = [
     '/',
     '/manifest.json',
-    '/icons/icon.svg',
-    '/icons/icon-192x192.png',
-    '/icons/icon-512x512.png',
-    '/icons/icon-512x512-maskable.png',
+    '/icons/icon.svg?v=2',
+    '/icons/icon-192x192.png?v=2',
+    '/icons/icon-512x512.png?v=2',
+    '/icons/icon-512x512-maskable.png?v=2',
 ];
 
 // ========== INSTALL ==========
@@ -178,8 +178,8 @@ self.addEventListener('push', (event) => {
     const title = data.title || 'Pesan Baru';
     const options = {
         body: data.body || '',
-        icon: '/icons/icon-192x192.png',
-        badge: '/icons/icon-72x72.png',
+        icon: '/icons/icon-192x192.png?v=2',
+        badge: '/icons/icon-72x72.png?v=2',
         vibrate: [200, 100, 200],
         tag: data.tag || 'chat-message',
         renotify: true,
@@ -218,7 +218,8 @@ self.addEventListener('notificationclick', (event) => {
         clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
             // Focus existing window
             for (const client of windowClients) {
-                if (client.url.includes('/chat') && 'focus' in client) {
+                if ('focus' in client) {
+                    client.navigate(urlToOpen).catch(() => {});
                     return client.focus();
                 }
             }
@@ -227,13 +228,5 @@ self.addEventListener('notificationclick', (event) => {
                 return clients.openWindow(urlToOpen);
             }
         })
-    );
-});
-
-// Notification click event
-self.addEventListener('notificationclick', (event) => {
-    event.notification.close();
-    event.waitUntil(
-        clients.openWindow(event.notification.data.url || '/')
     );
 });

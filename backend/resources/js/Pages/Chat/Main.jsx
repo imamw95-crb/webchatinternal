@@ -2,7 +2,7 @@ import { Head, Link, useForm, usePage, router } from '@inertiajs/react';
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import axios from 'axios';
 import ThemeToggle from '../../Components/ThemeToggle';
-import { showNotification } from '../../Lib/notifications';
+import { showNotification, requestPermission, getPermissionState, setAppBadge } from '../../Lib/notifications';
 
 export default function ChatMain({ conversations, activeConversation, messages: initialMessages }) {
     const { auth } = usePage().props;
@@ -24,6 +24,8 @@ export default function ChatMain({ conversations, activeConversation, messages: 
     const initialMsgs = initialMessages;
     const [messages, setMessages] = useState(initialMsgs?.data || []);
     const [convList, setConvList] = useState(conversations);
+    const convListRef = useRef(convList);
+    convListRef.current = convList;
     const [pagination, setPagination] = useState(initialMsgs || { data: [] });
     const [loading, setLoading] = useState(false);
     const [dragOver, setDragOver] = useState(false);
@@ -35,10 +37,173 @@ export default function ChatMain({ conversations, activeConversation, messages: 
     const messagesEndRef = useRef(null);
     const fileInputRef = useRef(null);
 
+    // Pencarian, reply, typing, presence, dan kelola grup
+    const [searchQuery, setSearchQuery] = useState('');
+    const [messageResults, setMessageResults] = useState([]);
+    const [searchingMessages, setSearchingMessages] = useState(false);
+    const [replyTo, setReplyTo] = useState(null);
+    const [typingUsers, setTypingUsers] = useState([]);
+    const [onlineIds, setOnlineIds] = useState([]);
+    const [notifState, setNotifState] = useState('default');
+    const [toasts, setToasts] = useState([]);
+    const toastTimers = useRef({});
+    const [convMenuOpen, setConvMenuOpen] = useState(null);
+    const [groupMenuOpen, setGroupMenuOpen] = useState(false);
+    const [showGroupModal, setShowGroupModal] = useState(false);
+    const [groupNameInput, setGroupNameInput] = useState('');
+    const [groupMembers, setGroupMembers] = useState([]);
+    const [newMemberIds, setNewMemberIds] = useState([]);
+    const [groupBusy, setGroupBusy] = useState(false);
+    const typingTimers = useRef({});
+    const typingResetTimer = useRef(null);
+    const lastTypingSent = useRef(0);
+
     const otherMembers = conv?.members?.filter((m) => m.id !== auth.user.id) || [];
     const conversationName = conv?.tipe === 'grup'
         ? conv.nama_grup
         : otherMembers.map((m) => m.name).join(', ');
+
+    const isUserOnline = useCallback((member) => {
+        if (!member) return false;
+        if (onlineIds.includes(member.id)) return true;
+        return Boolean(member.last_seen_at) && (Date.now() - new Date(member.last_seen_at).getTime()) < 120000;
+    }, [onlineIds]);
+
+    // Filter daftar chat berdasarkan kata kunci
+    const filteredConvList = useMemo(() => {
+        const q = searchQuery.trim().toLowerCase();
+        if (!q) return convList;
+
+        return convList.filter((c) => {
+            const name = (c.tipe === 'grup'
+                ? (c.nama_grup || '')
+                : (c.members || []).filter((m) => m.id !== auth.user.id).map((m) => m.name).join(', ')).toLowerCase();
+            const last = (c.last_message?.isi_pesan || c.last_message?.file_name || '').toLowerCase();
+            return name.includes(q) || last.includes(q);
+        });
+    }, [convList, searchQuery, auth.user.id]);
+
+    // Cari isi pesan (server-side, debounce)
+    useEffect(() => {
+        const q = searchQuery.trim();
+        if (q.length < 2) {
+            setMessageResults([]);
+            setSearchingMessages(false);
+            return;
+        }
+
+        setSearchingMessages(true);
+        const timer = setTimeout(() => {
+            axios.get('/chat/search/messages', { params: { q } })
+                .then((res) => setMessageResults(res.data.data || []))
+                .catch(() => setMessageResults([]))
+                .finally(() => setSearchingMessages(false));
+        }, 400);
+
+        return () => clearTimeout(timer);
+    }, [searchQuery]);
+
+    const openGroupModal = () => {
+        if (!conv) return;
+        setGroupNameInput(conv.nama_grup || '');
+        setGroupMembers(conv.members || []);
+        setNewMemberIds([]);
+        setShowGroupModal(true);
+    };
+
+    const saveGroupName = async () => {
+        if (!conv || !groupNameInput.trim()) return;
+        setGroupBusy(true);
+        try {
+            await axios.patch('/chat/' + conv.id + '/group', { nama_grup: groupNameInput.trim() });
+            router.reload({ only: ['activeConversation', 'conversations'] });
+        } catch (e) {
+            alert(e.response?.data?.message || 'Gagal mengganti nama grup.');
+        } finally {
+            setGroupBusy(false);
+        }
+    };
+
+    const addGroupMembers = async () => {
+        if (!conv || newMemberIds.length === 0) return;
+        setGroupBusy(true);
+        try {
+            await axios.post('/chat/' + conv.id + '/members', { members: newMemberIds });
+            const added = users
+                .filter((user) => newMemberIds.includes(user.id))
+                .map((user) => ({ id: user.id, name: user.name, username: user.username }));
+            setGroupMembers((prev) => [...prev, ...added.filter((item) => !prev.some((m) => m.id === item.id))]);
+            setNewMemberIds([]);
+            router.reload({ only: ['activeConversation', 'conversations'] });
+        } catch (e) {
+            alert(e.response?.data?.message || 'Gagal menambah anggota.');
+        } finally {
+            setGroupBusy(false);
+        }
+    };
+
+    const removeGroupMember = async (userId) => {
+        if (!conv) return;
+        if (!confirm('Keluarkan anggota ini dari grup?')) return;
+        setGroupBusy(true);
+        try {
+            await axios.delete('/chat/' + conv.id + '/members/' + userId);
+            setGroupMembers((prev) => prev.filter((m) => m.id !== userId));
+            router.reload({ only: ['activeConversation', 'conversations'] });
+        } catch (e) {
+            alert(e.response?.data?.message || 'Gagal mengeluarkan anggota.');
+        } finally {
+            setGroupBusy(false);
+        }
+    };
+
+    const deleteConversation = async (target) => {
+        if (!target) return;
+        const label = target.tipe === 'grup' ? 'Keluar dari grup ini?' : 'Hapus percakapan ini?';
+        if (!confirm(label)) return;
+        try {
+            await axios.delete('/chat/' + target.id);
+            setConvMenuOpen(null);
+            if (convRef.current?.id === target.id) {
+                router.get('/chat');
+            } else {
+                setConvList((prev) => prev.filter((c) => c.id !== target.id));
+            }
+        } catch (e) {
+            alert(e.response?.data?.message || 'Gagal menghapus percakapan.');
+        }
+    };
+
+    const deleteMessage = async (msg) => {
+        if (!confirm('Hapus pesan ini?')) return;
+        try {
+            await axios.delete('/chat/messages/' + msg.id);
+            setMessages((prev) => prev.map((item) => item.id === msg.id
+                ? { ...item, deleted_at: true, isi_pesan: null, file_path: null, file_type: null, file_name: null, file_size: null }
+                : item));
+        } catch (e) {
+            alert(e.response?.data?.message || 'Gagal menghapus pesan.');
+        }
+    };
+
+    const sendTyping = useCallback((typing) => {
+        const current = convRef.current;
+        if (!current) return;
+        axios.post('/chat/' + current.id + '/typing', { typing }).catch(() => {});
+    }, []);
+
+    const handleTypingActivity = useCallback(() => {
+        const now = Date.now();
+        if (now - lastTypingSent.current > 2500) {
+            lastTypingSent.current = now;
+            sendTyping(true);
+        }
+        clearTimeout(typingResetTimer.current);
+        typingResetTimer.current = setTimeout(() => {
+            lastTypingSent.current = 0;
+            sendTyping(false);
+        }, 3000);
+    }, [sendTyping]);
 
     // Close menu on click outside
     useEffect(() => {
@@ -54,6 +219,46 @@ export default function ChatMain({ conversations, activeConversation, messages: 
     const handleLogout = () => {
         router.post(route('logout'));
     };
+
+    // Status izin notifikasi browser
+    useEffect(() => {
+        setNotifState(getPermissionState());
+    }, []);
+
+    const enableNotifications = async () => {
+        const granted = await requestPermission();
+        setNotifState(getPermissionState());
+        if (granted) {
+            notify('Notifikasi aktif', 'Anda akan menerima pemberitahuan pesan baru.');
+        } else {
+            alert('Izin notifikasi ditolak. Aktifkan melalui pengaturan situs di browser Anda.');
+        }
+    };
+
+    // Popup notifikasi dalam aplikasi (toast di samping)
+    const dismissToast = useCallback((conversationId) => {
+        setToasts((prev) => prev.filter((item) => item.conversationId !== conversationId));
+        clearTimeout(toastTimers.current[conversationId]);
+    }, []);
+
+    const pushToast = useCallback((toast) => {
+        setToasts((prev) => {
+            const exists = prev.some((item) => item.conversationId === toast.conversationId);
+            const next = exists
+                ? prev.map((item) => (item.conversationId === toast.conversationId ? { ...toast } : item))
+                : [toast, ...prev];
+            return next.slice(0, 3);
+        });
+
+        clearTimeout(toastTimers.current[toast.conversationId]);
+        toastTimers.current[toast.conversationId] = setTimeout(() => {
+            setToasts((prev) => prev.filter((item) => item.conversationId !== toast.conversationId));
+        }, 6000);
+    }, []);
+
+    useEffect(() => () => {
+        Object.values(toastTimers.current).forEach((timer) => clearTimeout(timer));
+    }, []);
 
     // Clear selected file + preview, releasing the object URL to avoid leaks
     const clearFileSelection = useCallback(() => {
@@ -121,15 +326,10 @@ export default function ChatMain({ conversations, activeConversation, messages: 
             channel.listen('.message.sent', (e) => {
                 setMessages((prev) => [...prev, e]);
 
-                // Pesan masuk saat chat sedang dibuka tetap ditandai sudah dibaca
-                if (e.sender_id !== auth.user?.id) {
-                    axios.post('/chat/' + conv.id + '/read').catch(() => {});
-                }
-                // Update sidebar for incoming messages
+                // Tandai belum dibaca di baris percakapan aktif (badge merah tetap tampil)
                 setConvList((prev) => {
                     const updated = prev.map((c) => {
                         if (c.id === e.conversation_id) {
-                            const isSameConv = convRef.current?.id === e.conversation_id;
                             return {
                                 ...c,
                                 last_message: {
@@ -141,7 +341,7 @@ export default function ChatMain({ conversations, activeConversation, messages: 
                                     file_name: e.file_name,
                                     created_at: e.created_at,
                                 },
-                                unread_count: isSameConv ? (c.unread_count || 0) : (c.unread_count || 0) + 1,
+                                unread_count: (c.unread_count || 0) + 1,
                             };
                         }
                         return c;
@@ -153,16 +353,87 @@ export default function ChatMain({ conversations, activeConversation, messages: 
                     });
                     return [...updated];
                 });
+
                 if (e.sender_id !== auth.user.id) {
                     playNotificationSound();
                     const senderName = e.sender?.name || 'Seseorang';
                     const preview = e.tipe_pesan === 'file' ? '📎 ' + (e.file_name || 'File') : e.isi_pesan;
+
+                    pushToast({
+                        conversationId: e.conversation_id,
+                        sender: senderName,
+                        body: preview || 'Pesan baru',
+                    });
                     notify(senderName, preview);
                 }
             });
-            return () => channel.stopListening('.message.sent');
+
+            channel.listen('.user.typing', (e) => {
+                if (!e || e.user_id === auth.user?.id) return;
+                const name = e.name || 'Seseorang';
+
+                clearTimeout(typingTimers.current[e.user_id]);
+
+                if (e.typing) {
+                    setTypingUsers((prev) => (prev.includes(name) ? prev : [...prev, name]));
+                    typingTimers.current[e.user_id] = setTimeout(() => {
+                        setTypingUsers((prev) => prev.filter((item) => item !== name));
+                    }, 4000);
+                } else {
+                    setTypingUsers((prev) => prev.filter((item) => item !== name));
+                }
+            });
+
+            channel.listen('.message.deleted', (e) => {
+                setMessages((prev) => prev.map((item) => item.id === e.id
+                    ? { ...item, deleted_at: true, isi_pesan: null, file_path: null, file_type: null, file_name: null, file_size: null }
+                    : item));
+            });
+
+            // Konfirmasi baca real-time: centang ✓ berubah jadi ✓✓
+            channel.listen('.messages.read', (e) => {
+                if (e.reader_id === auth.user?.id) return;
+                setMessages((prev) => prev.map((item) => (
+                    item.sender_id === auth.user.id && !item.read_at
+                        ? { ...item, read_at: e.read_at }
+                        : item
+                )));
+            });
+
+            return () => {
+                channel.stopListening('.message.sent');
+                channel.stopListening('.user.typing');
+                channel.stopListening('.message.deleted');
+                channel.stopListening('.messages.read');
+                setTypingUsers([]);
+            };
         }
     }, [conv?.id, auth.user.id]);
+
+    // Presence channel untuk status online real-time
+    useEffect(() => {
+        if (typeof window.initializeEcho === 'function') window.initializeEcho();
+        if (typeof window.Echo === 'undefined' || !conv) return;
+
+        const channelName = 'room.' + conv.id;
+        const presence = window.Echo.join(channelName)
+            .here((members) => setOnlineIds(members.map((member) => member.id)))
+            .joining((member) => setOnlineIds((prev) => (prev.includes(member.id) ? prev : [...prev, member.id])))
+            .leaving((member) => setOnlineIds((prev) => prev.filter((id) => id !== member.id)));
+
+        return () => {
+            window.Echo.leave(channelName);
+            setOnlineIds([]);
+        };
+    }, [conv?.id]);
+
+    // Reset status reply ketika pindah percakapan
+    useEffect(() => {
+        setReplyTo(null);
+        setSearchQuery('');
+        setMessageResults([]);
+        setConvMenuOpen(null);
+    }, [conv?.id]);
 
     // Echo real-time — listen on user's own channel for sidebar updates
     useEffect(() => {
@@ -171,6 +442,8 @@ export default function ChatMain({ conversations, activeConversation, messages: 
             const channel = window.Echo.private(`App.Models.User.${auth.user.id}`);
             channel.listen('.conversation.new.message', (e) => {
                 const isActiveConv = convRef.current?.id === e.conversation_id;
+                const known = convListRef.current.some((c) => c.id === e.conversation_id);
+
                 setConvList((prev) => {
                     const updated = prev.map((c) => {
                         if (c.id === e.conversation_id) {
@@ -185,7 +458,7 @@ export default function ChatMain({ conversations, activeConversation, messages: 
                                     file_name: e.file_name,
                                     created_at: e.created_at,
                                 },
-                                // Don't increment unread if user is viewing this conversation
+                                // Percakapan aktif: badge sudah ditambah oleh channel percakapan
                                 unread_count: isActiveConv ? (c.unread_count || 0) : (c.unread_count || 0) + 1,
                             };
                         }
@@ -199,6 +472,25 @@ export default function ChatMain({ conversations, activeConversation, messages: 
                     });
                     return [...updated];
                 });
+
+                // Percakapan baru (belum ada di sidebar) → muat ulang daftar + badge
+                if (!known) {
+                    router.reload({ only: ['conversations'] });
+                }
+
+                // Notifikasi untuk pesan di percakapan lain (yang aktif sudah ditangani channel percakapan)
+                if (!isActiveConv && e.sender_id !== auth.user.id) {
+                    playNotificationSound();
+                    const senderName = e.sender?.name || 'Seseorang';
+                    const preview = e.tipe_pesan === 'file' ? '📎 ' + (e.file_name || 'File') : e.isi_pesan;
+
+                    pushToast({
+                        conversationId: e.conversation_id,
+                        sender: senderName,
+                        body: preview || 'Pesan baru',
+                    });
+                    notify(senderName, preview);
+                }
             });
             return () => channel.stopListening('.conversation.new.message');
         }
@@ -206,8 +498,17 @@ export default function ChatMain({ conversations, activeConversation, messages: 
 
     // Mark as read
     useEffect(() => {
-        if (conv) axios.post('/chat/' + conv.id + '/read');
+        if (!conv) return;
+        setConvList((prev) => prev.map((c) => (c.id === conv.id ? { ...c, unread_count: 0 } : c)));
+        axios.post('/chat/' + conv.id + '/read');
     }, [conv?.id]);
+
+    const markActiveRead = useCallback(() => {
+        const current = convRef.current;
+        if (!current) return;
+        setConvList((prev) => prev.map((c) => (c.id === current.id ? { ...c, unread_count: 0 } : c)));
+        axios.post('/chat/' + current.id + '/read').catch(() => {});
+    }, []);
 
     const scrollToBottom = useCallback((instant = false) => {
         setTimeout(() => {
@@ -242,7 +543,10 @@ export default function ChatMain({ conversations, activeConversation, messages: 
 
     useEffect(() => {
         const el = document.getElementById('messages-container');
-        const handleScroll = () => { if (el?.scrollTop === 0 && pagination.next_page_url) loadMore(); };
+        const handleScroll = () => {
+            if (!el) return;
+            if (el.scrollTop === 0 && pagination.next_page_url) loadMore();
+        };
         el?.addEventListener('scroll', handleScroll);
         return () => el?.removeEventListener('scroll', handleScroll);
     }, [loadMore, pagination.next_page_url]);
@@ -267,32 +571,49 @@ export default function ChatMain({ conversations, activeConversation, messages: 
     const sendMessage = async (e) => {
         e.preventDefault();
         if (!msgText && !selectedFile) return;
+
+        // Minta izin notifikasi saat gesture pengguna (browser memblokir permintaan otomatis)
+        if (notifState === 'default') {
+            requestPermission().then(() => setNotifState(getPermissionState()));
+        }
+
         const isTextOnly = msgText && !selectedFile;
         const tempId = 'temp-' + Date.now();
 
         const textVal = msgText;
         const fileToSend = selectedFile;
+        const currentReply = replyTo;
 
         const optimisticMessage = {
             id: tempId, conversation_id: conv.id, sender_id: auth.user.id,
             tipe_pesan: fileToSend ? 'file' : 'text', isi_pesan: textVal,
             file_path: null, file_type: fileToSend?.type || null, file_name: fileToSend?.name || null,
             file_size: fileToSend?.size || null,
+            reply_to_id: currentReply?.id ?? null,
+            reply_to: currentReply ? {
+                id: currentReply.id,
+                tipe_pesan: currentReply.tipe_pesan,
+                isi_pesan: currentReply.isi_pesan,
+                file_name: currentReply.file_name,
+                sender: { id: currentReply.sender?.id, name: currentReply.sender?.name },
+            } : null,
             read_at: null, created_at: new Date().toISOString(),
             sender: { id: auth.user.id, name: auth.user.name, username: auth.user.username },
         };
         setMessages((prev) => [...prev, optimisticMessage]);
         setMsgText('');
+        sendTyping(false);
 
         const sendUrl = '/chat/' + conv.id + '/send';
         try {
             let responseData;
             if (isTextOnly) {
-                const res = await axios.post(sendUrl, { isi_pesan: textVal });
+                const res = await axios.post(sendUrl, { isi_pesan: textVal, reply_to_id: currentReply?.id ?? null });
                 responseData = res.data;
             } else {
                 const formData = new FormData();
                 if (textVal) formData.append('isi_pesan', textVal);
+                if (currentReply) formData.append('reply_to_id', currentReply.id);
                 if (fileToSend) formData.append('file', fileToSend);
                 const res = await axios.post(sendUrl, formData, {
                     onUploadProgress: (e) => {
@@ -303,6 +624,8 @@ export default function ChatMain({ conversations, activeConversation, messages: 
             }
             if (responseData) {
                 clearFileSelection();
+                setReplyTo(null);
+                markActiveRead();
                 setMessages((prev) => prev.map((msg) => msg.id === tempId ? responseData : msg));
                 // Update sidebar with sent message
                 if (conv) {
@@ -376,7 +699,7 @@ export default function ChatMain({ conversations, activeConversation, messages: 
         return convList.reduce((sum, c) => sum + (c.unread_count || 0), 0);
     }, [convList]);
 
-    // Update document title with unread count
+    // Update document title + badge ikon aplikasi dengan jumlah unread
     useEffect(() => {
         const appName = import.meta.env.VITE_APP_NAME || 'Laravel';
         if (totalUnread > 0) {
@@ -384,9 +707,15 @@ export default function ChatMain({ conversations, activeConversation, messages: 
         } else {
             document.title = appName;
         }
+        setAppBadge(totalUnread);
     }, [totalUnread]);
 
     const selectConversation = (id) => {
+        dismissToast(id);
+        if (convRef.current?.id === id) {
+            markActiveRead();
+            return;
+        }
         router.get('/chat/' + id, {}, { preserveState: true, preserveScroll: true });
     };
 
@@ -442,13 +771,82 @@ export default function ChatMain({ conversations, activeConversation, messages: 
                         <svg className="h-5 w-5 shrink-0 text-slate-500 dark:text-slate-400" viewBox="0 0 24 24" fill="currentColor">
                             <path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/>
                         </svg>
-                        <input type="text" placeholder="Cari atau mulai chat baru" className="w-full border-0 bg-transparent text-sm text-slate-900 outline-none placeholder-slate-400 focus:ring-0 dark:text-slate-100 dark:placeholder-slate-500" />
+                        <input
+                            type="text"
+                            value={searchQuery}
+                            onChange={(e) => setSearchQuery(e.target.value)}
+                            placeholder="Cari chat atau isi pesan"
+                            className="w-full border-0 bg-transparent text-sm text-slate-900 outline-none placeholder-slate-400 focus:ring-0 dark:text-slate-100 dark:placeholder-slate-500"
+                        />
+                        {searchQuery && (
+                            <button onClick={() => setSearchQuery('')} className="shrink-0 rounded-full p-1 text-slate-400 transition-colors hover:bg-slate-200 hover:text-slate-600 dark:hover:bg-slate-700 dark:hover:text-slate-200" title="Bersihkan pencarian">
+                                <svg className="h-4 w-4" viewBox="0 0 24 24" fill="currentColor"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+                            </button>
+                        )}
                         <svg className="h-5 w-5 shrink-0 text-slate-500 dark:text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
                     </div>
                 </div>
+                {/* Notifikasi */}
+                {notifState === 'default' && (
+                    <div className="mx-3 mb-2 flex items-start gap-2 rounded-xl border border-brand-200 bg-brand-50 px-3 py-2 text-[11px] text-brand-800 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-200">
+                        <span className="mt-0.5">🔔</span>
+                        <div className="min-w-0 flex-1">
+                            <p className="text-xs font-semibold">Aktifkan notifikasi</p>
+                            <p className="mt-0.5 opacity-80">Pesan baru langsung muncul walau aplikasi di background.</p>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={enableNotifications}
+                            className="shrink-0 rounded-lg bg-brand-600 px-2.5 py-1 text-[11px] font-semibold text-white transition-colors hover:bg-brand-700"
+                        >
+                            Aktifkan
+                        </button>
+                    </div>
+                )}
+                {notifState === 'denied' && (
+                    <div className="mx-3 mb-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+                        🔕 Notifikasi diblokir. Izinkan lewat pengaturan situs di browser.
+                    </div>
+                )}
                 {/* List */}
                 <div className="flex-1 overflow-y-auto wa-scroll">
-                    {convList.length === 0 ? (
+                    {searchQuery.trim().length >= 2 && (
+                        <div className="border-b border-slate-200 bg-slate-50/60 dark:border-slate-700 dark:bg-slate-800/40">
+                            <p className="px-4 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">
+                                {searchingMessages ? 'Mencari pesan…' : `Pesan (${messageResults.length})`}
+                            </p>
+                            {messageResults.length === 0 && !searchingMessages ? (
+                                <p className="px-4 pb-3 text-xs text-slate-400 dark:text-slate-500">Tidak ada pesan yang cocok</p>
+                            ) : messageResults.map((result) => {
+                                const title = result.conversation?.tipe === 'grup'
+                                    ? (result.conversation?.nama_grup || 'Grup')
+                                    : (result.conversation?.members || []).filter((m) => m.id !== auth.user.id).map((m) => m.name).join(', ');
+                                return (
+                                    <button
+                                        key={result.id}
+                                        onClick={() => selectConversation(result.conversation_id)}
+                                        className="flex w-full items-start gap-3 px-4 py-2.5 text-left transition-colors hover:bg-white dark:hover:bg-slate-800"
+                                    >
+                                        <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-600/10 text-xs font-bold text-brand-600 dark:bg-brand-500/15 dark:text-brand-300">
+                                            {title ? title.charAt(0).toUpperCase() : '?'}
+                                        </span>
+                                        <span className="min-w-0 flex-1">
+                                            <span className="flex items-baseline justify-between gap-2">
+                                                <span className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">{title}</span>
+                                                <span className="shrink-0 text-[11px] text-slate-400 dark:text-slate-500">
+                                                    {new Date(result.created_at).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })}
+                                                </span>
+                                            </span>
+                                            <span className="block truncate text-xs text-slate-500 dark:text-slate-400">
+                                                <span className="font-medium">{result.sender?.name}: </span>{result.isi_pesan}
+                                            </span>
+                                        </span>
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    )}
+                    {filteredConvList.length === 0 ? (
                         <div className="flex flex-1 flex-col items-center justify-center px-8 text-center text-slate-500 dark:text-slate-400">
                             <svg className="mb-6 h-24 w-24 opacity-40" viewBox="0 0 24 24" fill="currentColor">
                                 <path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H5.17L4 17.17V4h16v12z"/>
@@ -458,7 +856,7 @@ export default function ChatMain({ conversations, activeConversation, messages: 
                             <p className="mt-1 text-xs">Tap ikon + untuk memulai chat</p>
                         </div>
                     ) : (
-                        convList.map((c) => {
+                        filteredConvList.map((c) => {
                             const ou = c.members?.filter((m) => m.id !== auth.user.id);
                             const name = c.tipe === 'grup' ? c.nama_grup : ou?.map((m) => m.name).join(', ');
                             const initLetter = c.tipe === 'grup' ? (c.nama_grup || 'G').charAt(0).toUpperCase()
@@ -489,7 +887,7 @@ export default function ChatMain({ conversations, activeConversation, messages: 
                             return (
                                 <div key={c.id}
                                     onClick={() => selectConversation(c.id)}
-                                    className={`flex cursor-pointer items-center gap-3 border-b border-slate-200 dark:border-slate-700 px-4 py-3 transition-colors ${
+                                    className={`group flex cursor-pointer items-center gap-3 border-b border-slate-200 dark:border-slate-700 px-4 py-3 transition-colors ${
                                         isActive ? 'bg-slate-100 dark:bg-slate-800' : 'hover:bg-slate-50 dark:hover:bg-slate-800'
                                     }`}>
                                     {/* Avatar with online dot */}
@@ -497,8 +895,17 @@ export default function ChatMain({ conversations, activeConversation, messages: 
                                         <div className={`flex h-12 w-12 items-center justify-center rounded-full text-sm font-bold ${
                                             isActive ? 'bg-brand-600 text-white' : 'bg-slate-200 dark:bg-slate-700 text-slate-500 dark:text-slate-400'
                                         }`}>{initLetter}</div>
+                                        {(() => {
+                                            const peer = c.tipe === 'personal' ? (c.members || []).find((m) => m.id !== auth.user.id) : null;
+                                            if (!peer) return null;
+                                            const online = (c.id === conv?.id && onlineIds.includes(peer.id))
+                                                || (peer.last_seen_at && Date.now() - new Date(peer.last_seen_at).getTime() < 120000);
+                                            return online ? (
+                                                <span className="absolute -bottom-0.5 -right-0.5 h-3.5 w-3.5 rounded-full border-2 border-white bg-emerald-500 dark:border-slate-900" title="online" />
+                                            ) : null;
+                                        })()}
                                         {c.unread_count > 0 && (
-                                            <span className="absolute -right-1 -top-1 z-10 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-brand-500 px-1.5 text-[11px] font-bold text-white shadow">
+                                            <span className="absolute -right-1 -top-1 z-10 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-red-500 px-1.5 text-[11px] font-bold text-white shadow ring-2 ring-white dark:ring-slate-900">
                                                 {c.unread_count > 99 ? '99+' : c.unread_count}
                                             </span>
                                         )}
@@ -515,8 +922,17 @@ export default function ChatMain({ conversations, activeConversation, messages: 
                                                 <span className="text-[11px] text-slate-400 dark:text-slate-500">✓✓</span>
                                             )}
                                             <p className={`truncate text-[14px] ${c.unread_count > 0 ? 'text-slate-700 dark:text-slate-300 font-medium' : 'text-slate-500 dark:text-slate-400'}`}>
-                                                {previewText || (c.tipe === 'grup' ? (ou?.map(m => m.name).join(', ') || '') : '')}
+                                                {c.id === conv?.id && typingUsers.length > 0
+                                                    ? <span className="italic text-brand-600 dark:text-brand-400">sedang mengetik…</span>
+                                                    : (previewText || (c.tipe === 'grup' ? (ou?.map(m => m.name).join(', ') || '') : ''))}
                                             </p>
+                                            <button
+                                                onClick={(e) => { e.stopPropagation(); deleteConversation(c); }}
+                                                className="ml-auto shrink-0 rounded-full p-1 text-slate-400 opacity-0 transition-all hover:bg-red-50 hover:text-red-500 group-hover:opacity-100 dark:hover:bg-red-500/10"
+                                                title={c.tipe === 'grup' ? 'Keluar dari grup' : 'Hapus percakapan'}
+                                            >
+                                                <svg className="h-4 w-4" viewBox="0 0 24 24" fill="currentColor"><path d="M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>
+                                            </button>
                                         </div>
                                     </div>
                                 </div>
@@ -558,12 +974,46 @@ export default function ChatMain({ conversations, activeConversation, messages: 
                             </div>
                             <div className="flex-1 min-w-0">
                                 <h2 className="truncate text-base font-semibold">{conversationName}</h2>
-                                <p className="text-xs text-white/70">
-                                    {conv.tipe === 'grup'
-                                        ? conv.members?.length + ' anggota'
-                                        : (isOnline(otherMembers[0]) ? 'online' : lastSeenText(otherMembers[0]))}
+                                <p className="truncate text-xs text-white/75">
+                                    {typingUsers.length > 0
+                                        ? (typingUsers.length === 1
+                                            ? `${typingUsers[0]} sedang mengetik…`
+                                            : `${typingUsers.slice(0, 2).join(', ')} sedang mengetik…`)
+                                        : conv.tipe === 'grup'
+                                            ? `${conv.members?.length || 0} anggota${onlineIds.length > 0 ? ` · ${onlineIds.length} online` : ''}`
+                                            : (isUserOnline(otherMembers[0]) ? 'online' : lastSeenText(otherMembers[0]))}
                                 </p>
                             </div>
+                            {conv.tipe === 'grup' && (
+                                <div className="relative">
+                                    <button
+                                        onClick={() => setGroupMenuOpen((prev) => !prev)}
+                                        className="rounded-full p-1.5 transition-colors hover:bg-white/10 dark:hover:bg-slate-900/30"
+                                        title="Kelola grup"
+                                    >
+                                        <svg className="h-5 w-5" viewBox="0 0 24 24" fill="currentColor"><path d="M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/></svg>
+                                    </button>
+                                    {groupMenuOpen && (
+                                        <>
+                                            <div className="fixed inset-0 z-30" onClick={() => setGroupMenuOpen(false)} />
+                                            <div className="absolute right-0 top-11 z-40 w-48 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-soft dark:border-slate-700 dark:bg-slate-900">
+                                                <button
+                                                    onClick={() => { setGroupMenuOpen(false); openGroupModal(); }}
+                                                    className="flex w-full items-center gap-2 px-4 py-2 text-left text-sm text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+                                                >
+                                                    👥 Kelola grup
+                                                </button>
+                                                <button
+                                                    onClick={() => { setGroupMenuOpen(false); deleteConversation(conv); }}
+                                                    className="flex w-full items-center gap-2 px-4 py-2 text-left text-sm text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-500/10"
+                                                >
+                                                    🚪 Keluar grup
+                                                </button>
+                                            </div>
+                                        </>
+                                    )}
+                                </div>
+                            )}
                             <ThemeToggle />
                         </div>
 
@@ -582,11 +1032,32 @@ export default function ChatMain({ conversations, activeConversation, messages: 
                                 ) : messages.map((msg, idx) => {
                                     const isMine = msg.sender_id === auth.user.id;
                                     const showSender = !isMine && (idx === 0 || messages[idx - 1]?.sender_id !== msg.sender_id);
+                                    const isDeleted = Boolean(msg.deleted_at);
                                     return (
-                                        <div key={msg.id} className={`flex ${isMine ? 'justify-end' : 'justify-start'} ${showSender ? 'mt-3' : 'mt-0.5'}`}>
+                                        <div key={msg.id} className={`group flex items-end gap-1 ${isMine ? 'justify-end' : 'justify-start'} ${showSender ? 'mt-3' : 'mt-0.5'}`}>
+                                            {isMine && !isDeleted && (
+                                                <div className="mb-1 flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
+                                                    <button onClick={() => setReplyTo(msg)} title="Balas"
+                                                        className="rounded-full p-1 text-slate-400 hover:bg-slate-200/70 hover:text-slate-600 dark:hover:bg-slate-700 dark:hover:text-slate-200">
+                                                        <svg className="h-4 w-4" viewBox="0 0 24 24" fill="currentColor"><path d="M10 9V5l-7 7 7 7v-4.1c5 0 8.5 1.6 11 5.1-1-5-4-10-11-11z"/></svg>
+                                                    </button>
+                                                    <button onClick={() => deleteMessage(msg)} title="Hapus"
+                                                        className="rounded-full p-1 text-slate-400 hover:bg-red-50 hover:text-red-500 dark:hover:bg-red-500/10">
+                                                        <svg className="h-4 w-4" viewBox="0 0 24 24" fill="currentColor"><path d="M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>
+                                                    </button>
+                                                </div>
+                                            )}
                                             <div className={`relative max-w-[75%] ${isMine ? 'wa-bubble-mine' : 'wa-bubble-other shadow-sm'} px-3 py-1.5`}>
                                                 {showSender && <p className="mb-0.5 text-xs font-semibold text-brand-600 dark:text-brand-400">{msg.sender?.name}</p>}
-                                                {msg.tipe_pesan === 'file' ? (
+                                                {msg.reply_to && (
+                                                    <div className={`mb-1 rounded-lg border-l-2 px-2 py-1 text-[11px] ${isMine ? 'border-white/60 bg-white/15 text-white/85' : 'border-brand-500 bg-brand-50 text-slate-600 dark:bg-slate-800 dark:text-slate-300'}`}>
+                                                        <p className="font-semibold">{msg.reply_to.sender?.name || 'Pesan'}</p>
+                                                        <p className="truncate">{msg.reply_to.isi_pesan || msg.reply_to.file_name || 'Pesan'}</p>
+                                                    </div>
+                                                )}
+                                                {isDeleted ? (
+                                                    <p className="italic opacity-70" style={{ fontSize: '14px', lineHeight: '20px', margin: 0 }}>Pesan telah dihapus</p>
+                                                ) : msg.tipe_pesan === 'file' ? (
                                                     <div>
                                                         {msg.file_type?.startsWith('image/') && msg.file_path ? (
                                                             <div className="-mx-3 -mt-1.5 mb-1">
@@ -616,6 +1087,12 @@ export default function ChatMain({ conversations, activeConversation, messages: 
                                                     {isMine && <span className={msg.read_at ? 'text-sky-200' : ''}>{msg.read_at ? '✓✓' : '✓'}</span>}
                                                 </div>
                                             </div>
+                                            {!isMine && !isDeleted && (
+                                                <button onClick={() => setReplyTo(msg)} title="Balas"
+                                                    className="mb-1 rounded-full p-1 text-slate-400 opacity-0 transition-opacity hover:bg-slate-200/70 hover:text-slate-600 group-hover:opacity-100 dark:hover:bg-slate-700 dark:hover:text-slate-200">
+                                                    <svg className="h-4 w-4" viewBox="0 0 24 24" fill="currentColor"><path d="M10 9V5l-7 7 7 7v-4.1c5 0 8.5 1.6 11 5.1-1-5-4-10-11-11z"/></svg>
+                                                </button>
+                                            )}
                                         </div>
                                     );
                                 })}
@@ -655,6 +1132,17 @@ export default function ChatMain({ conversations, activeConversation, messages: 
 
                         {/* Input */}
                         <div className="bg-slate-100 dark:bg-slate-900 px-3 py-2" style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 8px)' }}>
+                            {replyTo && (
+                                <div className="mb-2 flex items-start gap-2 rounded-xl border-l-4 border-brand-500 bg-white px-3 py-2 shadow-sm dark:bg-slate-800">
+                                    <div className="min-w-0 flex-1">
+                                        <p className="text-xs font-semibold text-brand-600 dark:text-brand-400">{replyTo.sender?.name || 'Pesan'}</p>
+                                        <p className="truncate text-xs text-slate-500 dark:text-slate-400">{replyTo.isi_pesan || replyTo.file_name || 'Pesan'}</p>
+                                    </div>
+                                    <button type="button" onClick={() => setReplyTo(null)} className="rounded-full p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-700 dark:hover:text-slate-200" title="Batalkan balasan">
+                                        <svg className="h-4 w-4" viewBox="0 0 24 24" fill="currentColor"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+                                    </button>
+                                </div>
+                            )}
                             <form onSubmit={sendMessage} className="flex items-center gap-2">
                                 <button type="button" onClick={() => fileInputRef.current?.click()}
                                     className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-slate-500 dark:text-slate-400 hover:bg-white/50 dark:hover:bg-slate-900/50">
@@ -667,9 +1155,9 @@ export default function ChatMain({ conversations, activeConversation, messages: 
                                     accept=".jpg,.jpeg,.png,.pdf,.docx,.xlsx,.doc,.xls,.txt,.csv" />
                                 <div className="flex-1">
                                     <input type="text" value={msgText}
-                                        onChange={(e) => setMsgText(e.target.value)}
+                                        onChange={(e) => { setMsgText(e.target.value); handleTypingActivity(); }}
                                         onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(e); } }}
-                                        placeholder="Ketik pesan"
+                                        placeholder={replyTo ? `Balas ${replyTo.sender?.name || 'pesan'}...` : 'Ketik pesan'}
                                         className="w-full rounded-full border-0 bg-white px-4 py-2.5 text-sm text-slate-900 outline-none shadow-sm placeholder-slate-400 focus:ring-0 dark:bg-slate-900 dark:text-slate-100 dark:placeholder-slate-500" />
                                 </div>
                                 <button type="submit" disabled={!msgText && !selectedFile}
@@ -766,6 +1254,132 @@ export default function ChatMain({ conversations, activeConversation, messages: 
                                 Buat Percakapan
                             </button>
                         </form>
+                    </div>
+                </div>
+            )}
+
+            {/* Popup notifikasi pesan masuk */}
+            <div className="pointer-events-none fixed right-3 top-16 z-[60] flex w-[calc(100%-1.5rem)] max-w-sm flex-col gap-2 sm:top-20">
+                {toasts.map((toast) => (
+                    <div
+                        key={toast.conversationId}
+                        onClick={() => selectConversation(toast.conversationId)}
+                        className="pointer-events-auto flex w-full animate-fade-up cursor-pointer items-start gap-3 rounded-2xl border border-slate-200 bg-white/95 p-3 text-left shadow-soft backdrop-blur transition-transform hover:-translate-y-0.5 dark:border-slate-700 dark:bg-slate-900/95"
+                    >
+                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-600 text-sm font-bold text-white">
+                            {(toast.sender || '?').charAt(0).toUpperCase()}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                            <p className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">{toast.sender}</p>
+                            <p className="mt-0.5 line-clamp-2 truncate text-xs text-slate-500 dark:text-slate-400">{toast.body}</p>
+                            <p className="mt-1 text-[10px] font-medium uppercase tracking-wide text-brand-600 dark:text-brand-400">Pesan baru · klik untuk buka</p>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={(event) => { event.stopPropagation(); dismissToast(toast.conversationId); }}
+                            className="shrink-0 rounded-full p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                            title="Tutup"
+                        >
+                            <svg className="h-4 w-4" viewBox="0 0 24 24" fill="currentColor"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+                        </button>
+                    </div>
+                ))}
+            </div>
+
+            {/* Group Management Modal */}
+            {showGroupModal && conv && conv.tipe === 'grup' && (
+                <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center">
+                    <div className="wa-scroll max-h-[85vh] w-full overflow-y-auto rounded-t-2xl bg-white p-6 shadow-xl dark:bg-slate-900 sm:max-w-lg sm:rounded-2xl">
+                        <div className="mb-4 flex items-center justify-between">
+                            <h2 className="text-lg font-semibold">Kelola Grup</h2>
+                            <button onClick={() => setShowGroupModal(false)} className="rounded-full p-1 text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800">
+                                <svg className="h-6 w-6" viewBox="0 0 24 24" fill="currentColor"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+                            </button>
+                        </div>
+
+                        <div className="mb-5">
+                            <label className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">Nama Grup</label>
+                            <div className="flex gap-2">
+                                <input
+                                    type="text"
+                                    value={groupNameInput}
+                                    onChange={(e) => setGroupNameInput(e.target.value)}
+                                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-brand-500 focus:ring-1 focus:ring-brand-500 dark:border-slate-700 dark:bg-slate-950"
+                                    placeholder="Nama grup..."
+                                />
+                                <button
+                                    onClick={saveGroupName}
+                                    disabled={groupBusy || !groupNameInput.trim() || groupNameInput.trim() === (conv.nama_grup || '')}
+                                    className="shrink-0 rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-700 disabled:opacity-50"
+                                >
+                                    Simpan
+                                </button>
+                            </div>
+                        </div>
+
+                        <div className="mb-5">
+                            <p className="mb-2 text-xs font-medium text-slate-500 dark:text-slate-400">Anggota ({groupMembers.length})</p>
+                            <div className="space-y-1">
+                                {groupMembers.map((member) => (
+                                    <div key={member.id} className="flex items-center gap-3 rounded-lg px-2 py-2 hover:bg-slate-50 dark:hover:bg-slate-800">
+                                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-200 text-xs font-bold text-slate-600 dark:bg-slate-700 dark:text-slate-300">
+                                            {(member.name || '?').charAt(0).toUpperCase()}
+                                        </div>
+                                        <div className="min-w-0 flex-1">
+                                            <p className="truncate text-sm font-medium">{member.name}</p>
+                                            <p className="truncate text-xs text-slate-500 dark:text-slate-400">@{member.username}</p>
+                                        </div>
+                                        {member.id === auth.user.id ? (
+                                            <span className="text-[11px] font-medium text-slate-400 dark:text-slate-500">Anda</span>
+                                        ) : (
+                                            <button
+                                                onClick={() => removeGroupMember(member.id)}
+                                                disabled={groupBusy}
+                                                className="rounded-lg px-2 py-1 text-xs font-medium text-red-600 hover:bg-red-50 disabled:opacity-50 dark:text-red-400 dark:hover:bg-red-500/10"
+                                            >
+                                                Keluarkan
+                                            </button>
+                                        )}
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+
+                        <div>
+                            <p className="mb-2 text-xs font-medium text-slate-500 dark:text-slate-400">Tambah Anggota</p>
+                            <div className="max-h-44 space-y-1 overflow-y-auto rounded-xl border border-slate-200 p-2 dark:border-slate-700">
+                                {users.filter((user) => !groupMembers.some((member) => member.id === user.id)).length === 0 ? (
+                                    <p className="px-2 py-3 text-center text-xs text-slate-400 dark:text-slate-500">Semua pengguna sudah ada di grup ini</p>
+                                ) : users
+                                    .filter((user) => !groupMembers.some((member) => member.id === user.id))
+                                    .map((user) => (
+                                        <label key={user.id} className="flex cursor-pointer items-center gap-3 rounded-lg px-2 py-2 hover:bg-slate-50 dark:hover:bg-slate-800">
+                                            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-200 text-xs font-bold text-slate-600 dark:bg-slate-700 dark:text-slate-300">
+                                                {(user.name || '?').charAt(0).toUpperCase()}
+                                            </div>
+                                            <div className="min-w-0 flex-1">
+                                                <p className="truncate text-sm font-medium">{user.name}</p>
+                                                <p className="truncate text-xs text-slate-500 dark:text-slate-400">@{user.username}</p>
+                                            </div>
+                                            <input
+                                                type="checkbox"
+                                                checked={newMemberIds.includes(user.id)}
+                                                onChange={() => setNewMemberIds((prev) => prev.includes(user.id)
+                                                    ? prev.filter((id) => id !== user.id)
+                                                    : [...prev, user.id])}
+                                                className="h-5 w-5 rounded accent-brand-500"
+                                            />
+                                        </label>
+                                    ))}
+                            </div>
+                            <button
+                                onClick={addGroupMembers}
+                                disabled={groupBusy || newMemberIds.length === 0}
+                                className="mt-3 w-full rounded-xl bg-brand-600 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-700 disabled:opacity-50"
+                            >
+                                Tambah {newMemberIds.length > 0 ? `(${newMemberIds.length})` : ''}
+                            </button>
+                        </div>
                     </div>
                 </div>
             )}

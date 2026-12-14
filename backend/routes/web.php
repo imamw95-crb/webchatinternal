@@ -39,11 +39,18 @@ Route::middleware(['auth'])->group(function () {
 
     // Chat routes
     Route::get('/chat/{conversation?}', [ChatController::class, 'main'])->name('chat.main');
+    Route::get('/chat/search/messages', [ChatController::class, 'searchMessages'])->name('chat.search');
     Route::get('/chat/{conversation}/messages', [ChatController::class, 'messages'])->name('chat.messages');
     Route::post('/chat/{conversation}/send', [ChatController::class, 'sendMessage'])->name('chat.send');
     Route::post('/chat/{conversation}/read', [ChatController::class, 'markAsRead'])->name('chat.read');
+    Route::post('/chat/{conversation}/typing', [ChatController::class, 'typing'])
+        ->middleware('throttle:120,1')->name('chat.typing');
     Route::post('/chat/create', [ChatController::class, 'createConversation'])->name('chat.create');
-    // Route::delete('/chat/{conversation}', [ChatController::class, 'destroy'])->name('chat.destroy'); // Deleted chat disabled
+    Route::delete('/chat/messages/{message}', [ChatController::class, 'deleteMessage'])->name('chat.messages.delete');
+    Route::delete('/chat/{conversation}', [ChatController::class, 'destroy'])->name('chat.destroy');
+    Route::patch('/chat/{conversation}/group', [ChatController::class, 'updateGroup'])->name('chat.group.update');
+    Route::post('/chat/{conversation}/members', [ChatController::class, 'addMembers'])->name('chat.members.add');
+    Route::delete('/chat/{conversation}/members/{user}', [ChatController::class, 'removeMember'])->name('chat.members.remove');
     Route::get('/users', [ChatController::class, 'users'])->name('users.list');
 });
 

@@ -17,7 +17,11 @@ class MessageSent implements ShouldBroadcastNow
 
     public function __construct(Message $message)
     {
-        $this->message = $message->load('sender:id,name,username');
+        $this->message = $message->load([
+            'sender:id,name,username',
+            'replyTo:id,sender_id,tipe_pesan,isi_pesan,file_name',
+            'replyTo.sender:id,name,username',
+        ]);
     }
 
     public function broadcastOn(): array
@@ -34,6 +38,8 @@ class MessageSent implements ShouldBroadcastNow
 
     public function broadcastWith(): array
     {
+        $reply = $this->message->replyTo;
+
         return [
             'id' => $this->message->id,
             'conversation_id' => $this->message->conversation_id,
@@ -43,6 +49,17 @@ class MessageSent implements ShouldBroadcastNow
                 'name' => $this->message->sender->name,
                 'username' => $this->message->sender->username,
             ],
+            'reply_to_id' => $this->message->reply_to_id,
+            'reply_to' => $reply ? [
+                'id' => $reply->id,
+                'tipe_pesan' => $reply->tipe_pesan,
+                'isi_pesan' => $reply->isi_pesan,
+                'file_name' => $reply->file_name,
+                'sender' => [
+                    'id' => $reply->sender?->id,
+                    'name' => $reply->sender?->name,
+                ],
+            ] : null,
             'tipe_pesan' => $this->message->tipe_pesan,
             'isi_pesan' => $this->message->isi_pesan,
             'file_path' => $this->message->file_path,

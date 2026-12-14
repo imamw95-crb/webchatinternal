@@ -63,7 +63,7 @@ export async function requestPermission() {
 export async function showNotification(title, body, opts = {}) {
     await ensureInit();
 
-    const icon = opts.icon || '/icons/icon.svg';
+    const icon = opts.icon || '/icons/icon.svg?v=2';
     const id = opts.id || Date.now();
 
     if (isNative && CapacitorPush) {
@@ -75,7 +75,7 @@ export async function showNotification(title, body, opts = {}) {
                         title,
                         body,
                         smallIcon: 'ic_stat_icon',
-                        iconColor: '#075E54',
+                        iconColor: '#2563eb',
                         sound: 'default',
                         actionTypeId: '',
                         extra: {},
@@ -91,9 +91,50 @@ export async function showNotification(title, body, opts = {}) {
     // Browser fallback
     if (!('Notification' in window)) return;
     if (Notification.permission !== 'granted') return;
+
+    const options = {
+        body,
+        icon,
+        badge: '/icons/icon-192x192.png?v=2',
+        tag: opts.tag || 'chat-message',
+        renotify: true,
+        data: { url: opts.url || '/chat' },
+    };
+
     try {
-        new Notification(title, { body, icon, tag: 'chat' });
+        // Service worker notification (lebih stabil di Android Chrome & tetap muncul saat tab background)
+        if ('serviceWorker' in navigator) {
+            const registration = await navigator.serviceWorker.getRegistration();
+            if (registration?.showNotification) {
+                await registration.showNotification(title, options);
+                return;
+            }
+        }
+        new Notification(title, options);
     } catch (_) {
         // silent
+    }
+}
+
+/**
+ * Status izin notifikasi saat ini: 'granted' | 'denied' | 'default' | 'unsupported'
+ */
+export function getPermissionState() {
+    if (!('Notification' in window)) return 'unsupported';
+    return Notification.permission;
+}
+
+/**
+ * Badge angka di ikon aplikasi (PWA)
+ */
+export function setAppBadge(count) {
+    try {
+        if (count > 0 && typeof navigator.setAppBadge === 'function') {
+            navigator.setAppBadge(count);
+        } else if (typeof navigator.clearAppBadge === 'function') {
+            navigator.clearAppBadge();
+        }
+    } catch (_) {
+        // tidak didukung
     }
 }
