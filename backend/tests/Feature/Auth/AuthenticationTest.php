@@ -30,6 +30,42 @@ class AuthenticationTest extends TestCase
         $response->assertRedirect(route('dashboard', absolute: false));
     }
 
+    public function test_inactive_petugas_cannot_authenticate(): void
+    {
+        User::factory()->create([
+            'username' => 'nonaktif',
+            'password' => 'password123',
+            'role' => User::ROLE_USER_INTERNAL,
+            'status_aktif' => false,
+        ]);
+
+        $this->post('/login', [
+            'login_type' => 'petugas',
+            'username' => 'nonaktif',
+            'password' => 'password123',
+        ]);
+
+        $this->assertGuest();
+    }
+
+    public function test_petugas_can_authenticate_with_short_password(): void
+    {
+        $user = User::factory()->create([
+            'username' => 'igd',
+            'password' => 'igd',
+            'role' => User::ROLE_USER_INTERNAL,
+        ]);
+
+        $response = $this->post('/login', [
+            'login_type' => 'petugas',
+            'username' => 'igd',
+            'password' => 'igd',
+        ]);
+
+        $this->assertAuthenticatedAs($user);
+        $response->assertRedirect(route('chat.main', absolute: false));
+    }
+
     public function test_users_can_not_authenticate_with_invalid_password(): void
     {
         $user = User::factory()->create();

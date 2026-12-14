@@ -9,6 +9,7 @@ use App\Models\Message;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Log;
 use Inertia\Inertia;
 
 class ChatController extends Controller
@@ -30,10 +31,7 @@ class ChatController extends Controller
 
         if ($conversation && $conversation->members()->where('user_id', $userId)->exists()) {
             $conversation->load('members:id,name,username,last_seen_at');
-            $messages = $conversation->messages()
-                ->with('sender:id,name,username')
-                ->orderBy('created_at')
-                ->paginate(50);
+            $messages = $this->paginateMessages($conversation);
 
             $activeConversation = $conversation;
         }
@@ -43,6 +41,23 @@ class ChatController extends Controller
             'activeConversation' => $activeConversation,
             'messages' => $messages,
         ]);
+    }
+
+    /**
+     * Latest chunk first (page 1 always holds the newest messages) while
+     * keeping the items of each page in ascending order for display.
+     */
+    private function paginateMessages(Conversation $conversation)
+    {
+        $paginator = $conversation->messages()
+            ->with('sender:id,name,username')
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->paginate(50);
+
+        return $paginator->setCollection(
+            $paginator->getCollection()->reverse()->values()
+        );
     }
 
     private function getConversationsList($userId)
@@ -75,10 +90,7 @@ class ChatController extends Controller
             abort(403);
         }
 
-        $messages = $conversation->messages()
-            ->with('sender:id,name,username')
-            ->orderBy('created_at')
-            ->paginate(50);
+        $messages = $this->paginateMessages($conversation);
 
         $conversation->load('members:id,name,username,last_seen_at');
 
@@ -94,10 +106,7 @@ class ChatController extends Controller
             abort(403);
         }
 
-        $messages = $conversation->messages()
-            ->with('sender:id,name,username')
-            ->orderBy('created_at')
-            ->paginate(50);
+        $messages = $this->paginateMessages($conversation);
 
         return response()->json($messages);
     }
@@ -162,15 +171,19 @@ class ChatController extends Controller
 
         $message = Message::create($messageData);
 
-        broadcast(new MessageSent($message))->toOthers();
+        // Keep conversation timestamps in sync for admin/peek ordering.
+        $conversation->touch();
 
-        // Broadcast sidebar notification to all members (except sender)
-        $members = $conversation->members()
-            ->where('user_id', '!=', Auth::id())
-            ->pluck('users.id');
+        try {
+            broadcast(new MessageSent($message))->toOthers();
 
-        foreach ($members as $memberId) {
-            broadcast(new ConversationNewMessage($memberId, $message));
+            // Broadcast sidebar notification to all members (except sender)
+            $conversation->members()
+                ->where('user_id', '!=', Auth::id())
+                ->pluck('users.id')
+                ->each(fn ($memberId) => broadcast(new ConversationNewMessage($memberId, $message)));
+        } catch (\Throwable $e) {
+            Log::warning('Broadcast pesan gagal: ' . $e->getMessage());
         }
 
         if ($request->wantsJson()) {
@@ -250,6 +263,10 @@ class ChatController extends Controller
         ]);
 
         $user = Auth::user();
+
+        if ($request->input('tipe') === 'personal' && count($request->input('members', [])) !== 1) {
+            return back()->withErrors(['members' => 'Percakapan personal hanya untuk satu lawan bicara.']);
+        }
 
         $allowedRoles = [];
 

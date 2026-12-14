@@ -28,6 +28,7 @@ class AuthenticatedSessionController extends Controller
         return Inertia::render('Auth/Login', [
             'canResetPassword' => Route::has('password.request'),
             'status' => session('status'),
+            'defaultLoginType' => request()->query('type') === 'petugas' ? 'petugas' : 'pasien',
             'captcha' => [
                 'num1' => $num1,
                 'num2' => $num2,

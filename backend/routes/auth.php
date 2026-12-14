@@ -17,6 +17,11 @@ Route::middleware('guest')->group(function () {
     Route::post('login', [AuthenticatedSessionController::class, 'store'])
         ->middleware('throttle:login');
 
+    // Tautan login petugas (langsung membuka tab Petugas)
+    Route::get('admin', function () {
+        return redirect()->route('login', ['type' => 'petugas']);
+    })->name('login.petugas');
+
     Route::get('forgot-password', [PasswordResetLinkController::class, 'create'])
         ->name('password.request');
 

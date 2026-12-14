@@ -62,7 +62,9 @@ Route::middleware(['auth', 'role:guest'])->prefix('guest')->name('guest.')->grou
 // Public guest chat (no authentication required)
 Route::prefix('guest-chat')->name('public.guest.chat.')->group(function () {
     Route::get('/', [PublicGuestChatController::class, 'create'])->name('create');
-    Route::post('/', [PublicGuestChatController::class, 'store'])->name('store');
+    Route::post('/', [PublicGuestChatController::class, 'store'])
+        ->middleware('throttle:10,1')
+        ->name('store');
 });
 
 require __DIR__.'/auth.php';

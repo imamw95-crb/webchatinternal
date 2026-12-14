@@ -2,61 +2,158 @@
 @tailwind components;
 @tailwind utilities;
 
-/* WhatsApp Theme */
+/* =========================================================
+   Design tokens — modern blue
+   ========================================================= */
 :root {
-    --wa-teal: #075E54;
-    --wa-green: #25D366;
-    --wa-green-light: #DCF8C6;
-    --wa-green-dark: #128C7E;
-    --wa-bg: #ECE5DD;
-    --wa-bg-dark: #111B21;
-    --wa-header: #075E54;
-    --wa-white: #FFFFFF;
-    --wa-gray: #667781;
-    --wa-border: #E9EDEF;
-    --wa-bubble-mine: #D9FDD3;
-    --wa-bubble-other: #FFFFFF;
-    --wa-input: #F0F2F5;
-    --wa-unread: #25D366;
+    --brand-500: #3b82f6;
+    --brand-600: #2563eb;
+    --brand-700: #1d4ed8;
+    --brand-800: #1e40af;
+
+    --surface: #ffffff;
+    --surface-muted: #f8fafc;
+    --page: #f1f5f9;
+    --line: #e2e8f0;
+    --text: #0f172a;
+    --text-muted: #64748b;
+
+    --wa-bubble-mine: #2563eb;
+    --wa-bubble-other: #ffffff;
+    --wa-input: #f1f5f9;
+    --wa-unread: #2563eb;
+    --wa-border: #e2e8f0;
+    --wa-gray: #64748b;
 }
 
-/* Chat background pattern (WhatsApp style) */
+.dark {
+    --surface: #0f172a;
+    --surface-muted: #111c31;
+    --page: #0b1220;
+    --line: #1e293b;
+    --text: #e2e8f0;
+    --text-muted: #94a3b8;
+
+    --wa-bubble-mine: #2563eb;
+    --wa-bubble-other: #1e293b;
+    --wa-input: #111c31;
+    --wa-unread: #60a5fa;
+    --wa-border: #1e293b;
+    --wa-gray: #94a3b8;
+}
+
+/* =========================================================
+   Base
+   ========================================================= */
+@layer base {
+    html {
+        -webkit-tap-highlight-color: transparent;
+        scroll-behavior: smooth;
+    }
+
+    body {
+        @apply bg-slate-50 text-slate-900 antialiased;
+        font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+    }
+
+    .dark body {
+        @apply bg-[#0b1220] text-slate-100;
+    }
+
+    ::selection {
+        @apply bg-brand-600/20;
+    }
+}
+
+/* =========================================================
+   Chat surface
+   ========================================================= */
 .chat-bg {
-    background-color: #ECE5DD;
-    background-image: url("data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%23D1C7B7' fill-opacity='0.15'%3E%3Cpath d='M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
+    background-color: var(--page);
+    background-image: radial-gradient(circle at 1px 1px, rgba(148, 163, 184, 0.35) 1px, transparent 0);
+    background-size: 22px 22px;
 }
 
 .dark .chat-bg {
-    background-color: #0B141A;
-    background-image: url("data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%2336413D' fill-opacity='0.15'%3E%3Cpath d='M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
+    background-color: #0b1220;
+    background-image: radial-gradient(circle at 1px 1px, rgba(71, 85, 105, 0.45) 1px, transparent 0);
+    background-size: 22px 22px;
 }
 
-/* Message bubble tail */
+/* Message bubbles */
 .wa-bubble-mine {
     background-color: var(--wa-bubble-mine);
-    border-radius: 8px 0 8px 8px;
+    color: #ffffff;
+    border-radius: 18px 18px 4px 18px;
+    box-shadow: 0 6px 18px -10px rgba(37, 99, 235, 0.65);
 }
 
 .wa-bubble-other {
     background-color: var(--wa-bubble-other);
-    border-radius: 0 8px 8px 8px;
+    color: var(--text);
+    border-radius: 18px 18px 18px 4px;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
 }
 
-/* Scrollbar styling */
+.dark .wa-bubble-other {
+    @apply text-slate-100;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+
+/* =========================================================
+   Utilities
+   ========================================================= */
+@layer components {
+    .brand-gradient {
+        background-image: linear-gradient(135deg, #1e40af 0%, #2563eb 55%, #3b82f6 100%);
+    }
+
+    .card-surface {
+        @apply rounded-2xl border border-slate-200/80 bg-white shadow-soft dark:border-slate-800 dark:bg-slate-900;
+    }
+
+    .input-surface {
+        @apply rounded-xl border-slate-300 bg-white text-slate-900 placeholder-slate-400 shadow-sm transition-colors
+               focus:border-brand-500 focus:ring-brand-500
+               dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder-slate-500;
+    }
+
+    .btn-primary {
+        @apply inline-flex items-center justify-center gap-2 rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white
+               shadow-sm transition-all duration-200 hover:bg-brand-700 hover:shadow-glow
+               focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2
+               active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60
+               dark:focus:ring-offset-slate-900;
+    }
+
+    .btn-ghost {
+        @apply inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold
+               text-slate-700 transition-colors hover:bg-slate-50
+               dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800;
+    }
+}
+
+/* Scrollbars */
 .wa-scroll::-webkit-scrollbar {
     width: 6px;
+    height: 6px;
 }
 .wa-scroll::-webkit-scrollbar-track {
     background: transparent;
 }
 .wa-scroll::-webkit-scrollbar-thumb {
-    background: #CCC;
-    border-radius: 3px;
+    background: rgba(100, 116, 139, 0.45);
+    border-radius: 999px;
+}
+.wa-scroll::-webkit-scrollbar-thumb:hover {
+    background: rgba(100, 116, 139, 0.7);
+}
+.dark .wa-scroll::-webkit-scrollbar-thumb {
+    background: rgba(148, 163, 184, 0.35);
 }
 
 /* ===== Safari & Browser Fixes ===== */
 
-/* Fix 100vh issue on iOS Safari - use dvh */
 @supports (height: 100dvh) {
     .h-screen-fix {
         height: 100dvh;
@@ -66,7 +163,6 @@
     }
 }
 
-/* Remove default input appearance on Safari */
 input, textarea, select, button {
     -webkit-appearance: none;
     appearance: none;
@@ -77,17 +173,16 @@ input, textarea, select {
     font-size: 16px !important;
 }
 
-/* Prevent iOS Safari from zooming on focus */
+@media (min-width: 640px) {
+    input, textarea, select {
+        font-size: 14px !important;
+    }
+}
+
 @supports (-webkit-touch-callout: none) {
     input, textarea, select {
         font-size: 16px !important;
     }
-}
-
-/* Smooth scrolling for all browsers */
-html {
-    scroll-behavior: smooth;
-    -webkit-overflow-scrolling: touch;
 }
 
 /* Safe area padding for notches (iOS) and bottom navigation */
@@ -95,13 +190,10 @@ html {
     padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 8px);
 }
 
-/* Android: status bar is solid (set by theme), so NO extra padding needed on top.
-   iOS: still needs safe-area-inset-top for notch. */
 .safe-area-top {
     padding-top: env(safe-area-inset-top, 0px);
 }
 
-/* dvh fallback for older Android WebViews */
 .dvh-fallback {
     height: 100vh;
     height: 100dvh;

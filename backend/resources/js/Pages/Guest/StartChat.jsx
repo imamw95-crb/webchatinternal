@@ -21,9 +21,9 @@ export default function StartChat() {
         <>
             <Head title="Mulai Konsultasi" />
 
-            <div className="flex min-h-screen min-h-screen-fix flex-col bg-gray-100">
+            <div className="flex min-h-screen min-h-screen-fix flex-col bg-slate-100 dark:bg-slate-900">
                 {/* Header */}
-                <div className="flex items-center justify-center bg-[#075E54] px-4 py-6 text-white">
+                <div className="flex items-center justify-center bg-brand-600 px-4 py-6 text-white">
                     <div className="text-center">
                         <div className="flex justify-center mb-3">
                             <ApplicationLogo className="h-16 w-16 fill-current text-white" />
@@ -37,7 +37,7 @@ export default function StartChat() {
 
                 {/* Form */}
                 <div className="flex-1 px-4 py-6 sm:px-6">
-                    <div className="mx-auto max-w-md rounded-lg bg-white p-6 shadow-md">
+                    <div className="mx-auto max-w-md rounded-lg bg-white dark:bg-slate-900 p-6 shadow-md">
                         <form onSubmit={submit} className="space-y-5">
                             {/* Name */}
                             <div>
@@ -81,21 +81,21 @@ export default function StartChat() {
                             {/* Submit */}
                             <PrimaryButton
                                 type="submit"
-                                className="w-full justify-center bg-[#075E54] hover:bg-[#054d44]"
+                                className="w-full justify-center bg-brand-600 hover:bg-brand-700"
                                 disabled={processing}
                             >
                                 {processing ? 'Memproses...' : 'Mulai Chat'}
                             </PrimaryButton>
                         </form>
 
-                        <div className="mt-6 text-center text-xs text-gray-400">
+                        <div className="mt-6 text-center text-xs text-slate-400 dark:text-slate-500">
                             Dengan melanjutkan, Anda menyetujui ketentuan layanan yang berlaku.
                         </div>
                     </div>
                 </div>
 
                 {/* Footer */}
-                <div className="bg-white px-4 py-3 text-center text-xs text-gray-400 border-t border-gray-200">
+                <div className="bg-white dark:bg-slate-900 px-4 py-3 text-center text-xs text-slate-400 dark:text-slate-500 border-t border-slate-200 dark:border-slate-800">
                     &copy; {new Date().getFullYear()} RSMP Patrol. All rights reserved.
                 </div>
             </div>

@@ -17,7 +17,7 @@ class AdminUserController extends Controller
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'username' => ['required', 'string', 'max:255', 'unique:users,username'],
-            'password' => ['required', 'string', 'min:6'],
+            'password' => ['required', 'string'],
             'role' => ['required', Rule::in(User::ROLES)],
             'status_aktif' => ['boolean'],
         ]);
@@ -46,7 +46,7 @@ class AdminUserController extends Controller
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'username' => ['required', 'string', 'max:255', Rule::unique('users', 'username')->ignore($user->id)],
-            'password' => ['nullable', 'string', 'min:6'],
+            'password' => ['nullable', 'string'],
             'role' => ['required', Rule::in(User::ROLES)],
             'status_aktif' => ['boolean'],
         ]);

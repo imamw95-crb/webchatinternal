@@ -212,6 +212,13 @@ class DashboardController extends Controller
      */
     public function toggleUserStatus(User $user)
     {
+        if ($user->id === Auth::id()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Tidak dapat menonaktifkan akun sendiri.',
+            ], 422);
+        }
+
         $user->update([
             'status_aktif' => !$user->status_aktif,
         ]);
@@ -230,6 +237,24 @@ class DashboardController extends Controller
         $request->validate([
             'role' => ['required', 'in:' . implode(',', User::ROLES)],
         ]);
+
+        if ($user->id === Auth::id()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Tidak dapat mengubah role akun sendiri.',
+            ], 422);
+        }
+
+        if (
+            $user->role === User::ROLE_ADMIN
+            && $request->role !== User::ROLE_ADMIN
+            && User::where('role', User::ROLE_ADMIN)->count() <= 1
+        ) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Minimal harus ada satu admin aktif.',
+            ], 422);
+        }
 
         $user->update([
             'role' => $request->role,

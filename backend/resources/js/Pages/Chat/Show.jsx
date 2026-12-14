@@ -298,16 +298,16 @@ export default function ChatShow({ conversation, messages: initialMessages }) {
             `}</style>
 
             {/* WhatsApp Header */}
-            <div className="safe-area-top flex items-center gap-3 bg-[#075E54] px-4 py-3 text-white shadow-sm">
+            <div className="safe-area-top flex items-center gap-3 bg-brand-600 px-4 py-3 text-white shadow-sm">
                 <a
                     href={route('chat.main')}
-                    className="flex items-center justify-center rounded-full p-1 hover:bg-white/10"
+                    className="flex items-center justify-center rounded-full p-1 hover:bg-white/10 dark:hover:bg-slate-900/10"
                 >
                     <svg className="h-6 w-6" viewBox="0 0 24 24" fill="currentColor">
                         <path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/>
                     </svg>
                 </a>
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#DFE5E7] text-sm font-bold text-[#54656F]">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-200 dark:bg-slate-700 text-sm font-bold text-slate-500 dark:text-slate-400">
                     {conversation.tipe === 'grup'
                         ? (conversation.nama_grup || 'G').charAt(0).toUpperCase()
                         : (otherMembers[0]?.name || '?').charAt(0).toUpperCase()}
@@ -325,17 +325,17 @@ export default function ChatShow({ conversation, messages: initialMessages }) {
             {/* Messages */}
             <div
                 id="messages-container"
-                className="chat-bg flex-1 overflow-y-auto px-3 py-3 wa-scroll text-gray-900 min-h-0"
+                className="chat-bg flex-1 overflow-y-auto px-3 py-3 wa-scroll text-slate-900 dark:text-slate-100 min-h-0"
             >
                 {loading && (
-                    <div className="py-4 text-center text-xs text-[#667781]">
+                    <div className="py-4 text-center text-xs text-slate-500 dark:text-slate-400">
                         Memuat pesan lama...
                     </div>
                 )}
 
                 <div className="space-y-1">
                     {messages.length === 0 ? (
-                        <div className="flex flex-col items-center justify-center py-16 text-[#667781]">
+                        <div className="flex flex-col items-center justify-center py-16 text-slate-500 dark:text-slate-400">
                             <svg className="mb-3 h-12 w-12 opacity-50" viewBox="0 0 24 24" fill="currentColor">
                                 <path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2z"/>
                             </svg>
@@ -354,7 +354,7 @@ export default function ChatShow({ conversation, messages: initialMessages }) {
                                             : 'wa-bubble-other shadow-sm'
                                     } px-3 py-1.5`}>
                                         {showSender && (
-                                            <p className="mb-0.5 text-xs font-semibold text-[#06CF9C]">
+                                            <p className="mb-0.5 text-xs font-semibold text-emerald-400">
                                                 {msg.sender?.name}
                                             </p>
                                         )}
@@ -373,12 +373,12 @@ export default function ChatShow({ conversation, messages: initialMessages }) {
                                                             })}
                                                         />
                                                         {msg.file_name && (
-                                                            <p className="px-3 pt-1 text-xs text-[#667781] truncate">{msg.file_name}</p>
+                                                            <p className="px-3 pt-1 text-xs text-slate-500 dark:text-slate-400 truncate">{msg.file_name}</p>
                                                         )}
                                                     </div>
                                                 ) : (
                                                     <a href={'/storage/' + msg.file_path} target="_blank" rel="noopener noreferrer"
-                                                       className="flex items-center gap-2 rounded-lg bg-black/5 p-2 hover:bg-black/10 dark:bg-white/5 dark:hover:bg-white/10">
+                                                       className="flex items-center gap-2 rounded-lg bg-black/5 p-2 hover:bg-black/10 dark:bg-white dark:bg-slate-900/5 dark:hover:bg-white/10 dark:hover:bg-slate-900/10">
                                                         <span className="text-xl">{getFileIcon(msg.file_type)}</span>
                                                         <div className="min-w-0">
                                                             <p className="truncate text-sm font-medium">{msg.file_name || 'File'}</p>
@@ -394,7 +394,7 @@ export default function ChatShow({ conversation, messages: initialMessages }) {
                                         )}
 
                                         <div className={`-mr-1 -mb-0.5 flex items-center justify-end gap-0.5 text-[11px] ${
-                                            isMine ? 'text-[#667781]' : 'text-[#667781]'
+                                            isMine ? 'text-slate-500 dark:text-slate-400' : 'text-slate-500 dark:text-slate-400'
                                         }`}>
                                             <span>
                                                 {new Date(msg.created_at).toLocaleTimeString('id-ID', {
@@ -403,7 +403,7 @@ export default function ChatShow({ conversation, messages: initialMessages }) {
                                                 })}
                                             </span>
                                             {isMine && (
-                                                <span className={msg.read_at ? 'text-[#53BDEB]' : ''}>
+                                                <span className={msg.read_at ? 'text-sky-300' : ''}>
                                                     {msg.read_at ? '✓✓' : '✓'}
                                                 </span>
                                             )}
@@ -419,12 +419,12 @@ export default function ChatShow({ conversation, messages: initialMessages }) {
 
             {/* Drag & drop overlay */}
             {dragOver && (
-                <div className="pointer-events-none absolute inset-0 z-50 flex items-center justify-center bg-[#075E54]/20">
-                    <div className="rounded-2xl border-2 border-dashed border-[#25D366] bg-white/95 p-8 text-center shadow-xl">
-                        <p className="text-lg font-semibold text-[#075E54]">
+                <div className="pointer-events-none absolute inset-0 z-50 flex items-center justify-center bg-brand-600/20">
+                    <div className="rounded-2xl border-2 border-dashed border-brand-500 bg-white/95 dark:bg-slate-900/95 p-8 text-center shadow-xl">
+                        <p className="text-lg font-semibold text-brand-600 dark:text-brand-400">
                             Lepaskan file di sini
                         </p>
-                        <p className="mt-1 text-sm text-[#667781]">
+                        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
                             PDF, DOCX, XLSX, JPG, PNG (maks 20MB)
                         </p>
                     </div>
@@ -433,19 +433,19 @@ export default function ChatShow({ conversation, messages: initialMessages }) {
 
             {/* File preview */}
             {filePreview && (
-                <div className="bg-[#F0F2F5] px-3 py-2 dark:bg-[#1f2c33]">
-                    <div className="flex items-center gap-3 rounded-lg bg-white p-2 dark:bg-[#2A3942]">
+                <div className="bg-slate-100 dark:bg-slate-800 px-3 py-2 dark:bg-slate-800">
+                    <div className="flex items-center gap-3 rounded-lg bg-white dark:bg-slate-900 p-2 dark:bg-slate-700">
                         {filePreview.isImage ? (
                             <img src={filePreview.url} alt="preview" className="h-10 w-10 rounded object-cover" />
                         ) : (
                             <span className="text-2xl">📎</span>
                         )}
                         <div className="flex-1 min-w-0">
-                            <p className="truncate text-sm font-medium text-gray-900 dark:text-gray-100">{filePreview.name}</p>
-                            <p className="text-xs text-[#667781]">{filePreview.size}</p>
+                            <p className="truncate text-sm font-medium text-slate-900 dark:text-slate-100 dark:text-gray-100">{filePreview.name}</p>
+                            <p className="text-xs text-slate-500 dark:text-slate-400">{filePreview.size}</p>
                         </div>
                         <button onClick={() => { setFilePreview(null); setData('file', null); }}
-                            className="text-gray-500 hover:text-gray-900">
+                            className="text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100">
                             <svg className="h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
                                 <path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/>
                             </svg>
@@ -456,19 +456,19 @@ export default function ChatShow({ conversation, messages: initialMessages }) {
 
             {/* Upload progress */}
             {uploadProgress !== null && (
-                <div className="bg-[#F0F2F5] px-4 py-2 dark:bg-[#1f2c33]">
-                    <div className="h-1 w-full overflow-hidden rounded-full bg-[#E9EDEF]">
-                        <div className="h-full rounded-full bg-[#25D366] transition-all" style={{ width: uploadProgress + '%' }} />
+                <div className="bg-slate-100 dark:bg-slate-800 px-4 py-2 dark:bg-slate-800">
+                    <div className="h-1 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                        <div className="h-full rounded-full bg-brand-500 transition-all" style={{ width: uploadProgress + '%' }} />
                     </div>
-                    <p className="mt-1 text-xs text-[#667781]">Mengupload... {uploadProgress}%</p>
+                    <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Mengupload... {uploadProgress}%</p>
                 </div>
             )}
 
             {/* WhatsApp Input */}
-            <div className="bg-[#F0F2F5] px-3 py-2 dark:bg-[#1f2c33]">
+            <div className="bg-slate-100 dark:bg-slate-800 px-3 py-2 dark:bg-slate-800">
                 <form onSubmit={sendMessage} className="flex items-center gap-2">
                     <button type="button" onClick={() => fileInputRef.current?.click()}
-                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[#667781] hover:bg-white/50 dark:hover:bg-[#2A3942]">
+                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-slate-500 dark:text-slate-400 hover:bg-white/50 dark:hover:bg-slate-900/50 dark:hover:bg-slate-600">
                         <svg className="h-6 w-6" viewBox="0 0 24 24" fill="currentColor">
                             <path d="M16.5 6v11.5c0 2.21-1.79 4-4 4s-4-1.79-4-4V5c0-1.38 1.12-2.5 2.5-2.5s2.5 1.12 2.5 2.5v10.5c0 .55-.45 1-1 1s-1-.45-1-1V6H10v9.5c0 1.38 1.12 2.5 2.5 2.5s2.5-1.12 2.5-2.5V5c0-2.21-1.79-4-4-4S7 2.79 7 5v12.5c0 3.04 2.46 5.5 5.5 5.5s5.5-2.46 5.5-5.5V6h-1.5z"/>
                         </svg>
@@ -481,11 +481,11 @@ export default function ChatShow({ conversation, messages: initialMessages }) {
                             onChange={(e) => setData('isi_pesan', e.target.value)}
                             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(e); } }}
                             placeholder="Ketik pesan"
-                            className="w-full rounded-full border-0 bg-white px-4 py-2.5 text-sm outline-none shadow-sm dark:bg-[#2A3942] dark:text-white dark:placeholder-[#8696A0]"
+                            className="w-full rounded-full border-0 bg-white dark:bg-slate-900 px-4 py-2.5 text-sm outline-none shadow-sm dark:bg-slate-700 dark:text-white dark:placeholder-slate-500"
                         />
                     </div>
                     <button type="submit" disabled={!data.isi_pesan && !data.file}
-                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[#667781] disabled:opacity-30 hover:bg-white/50 dark:hover:bg-[#2A3942]">
+                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-slate-500 dark:text-slate-400 disabled:opacity-30 hover:bg-white/50 dark:hover:bg-slate-900/50 dark:hover:bg-slate-600">
                         <svg className="h-6 w-6" viewBox="0 0 24 24" fill="#00A884">
                             <path d="M1.101 21.757L23.8 12.028 1.101 2.3l.011 7.912 13.623 1.816-13.623 1.817-.011 7.912z"/>
                         </svg>
@@ -507,11 +507,11 @@ export default function ChatShow({ conversation, messages: initialMessages }) {
                         />
                         <div className="mt-3 flex items-center justify-center gap-3">
                             <a href={lightbox.src} download
-                                className="rounded-full bg-white/20 px-5 py-2 text-sm text-white backdrop-blur hover:bg-white/30">
+                                className="rounded-full bg-white/20 dark:bg-slate-900/20 px-5 py-2 text-sm text-white backdrop-blur hover:bg-white/30 dark:hover:bg-slate-900/30">
                                 ⬇ Download
                             </a>
                             <button onClick={() => setLightbox(null)}
-                                className="rounded-full bg-white/20 px-5 py-2 text-sm text-white backdrop-blur hover:bg-white/30">
+                                className="rounded-full bg-white/20 dark:bg-slate-900/20 px-5 py-2 text-sm text-white backdrop-blur hover:bg-white/30 dark:hover:bg-slate-900/30">
                                 ✕ Tutup
                             </button>
                         </div>

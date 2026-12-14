@@ -1,6 +1,7 @@
 import { Head, Link, useForm, usePage, router } from '@inertiajs/react';
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import axios from 'axios';
+import ThemeToggle from '../../Components/ThemeToggle';
 import { showNotification } from '../../Lib/notifications';
 
 export default function ChatMain({ conversations, activeConversation, messages: initialMessages }) {
@@ -119,6 +120,11 @@ export default function ChatMain({ conversations, activeConversation, messages: 
             const channel = window.Echo.private(`conversation.${conv.id}`);
             channel.listen('.message.sent', (e) => {
                 setMessages((prev) => [...prev, e]);
+
+                // Pesan masuk saat chat sedang dibuka tetap ditandai sudah dibaca
+                if (e.sender_id !== auth.user?.id) {
+                    axios.post('/chat/' + conv.id + '/read').catch(() => {});
+                }
                 // Update sidebar for incoming messages
                 setConvList((prev) => {
                     const updated = prev.map((c) => {
@@ -214,29 +220,32 @@ export default function ChatMain({ conversations, activeConversation, messages: 
 
     // Auto scroll when any new message arrives (sent or received)
     const prevLen = useRef(0);
+    const skipAutoScroll = useRef(false);
     useEffect(() => {
-        if (messages.length > prevLen.current) {
+        if (messages.length > prevLen.current && !skipAutoScroll.current) {
             scrollToBottom();
         }
         prevLen.current = messages.length;
+        skipAutoScroll.current = false;
     }, [messages.length, scrollToBottom]);
 
     const loadMore = useCallback(async () => {
-        if (!pagination.prev_page_url || loading) return;
+        if (!pagination.next_page_url || loading) return;
         setLoading(true);
         try {
-            const res = await axios.get(pagination.prev_page_url);
+            const res = await axios.get(pagination.next_page_url);
             setPagination(res.data);
+            skipAutoScroll.current = true;
             setMessages((prev) => [...res.data.data, ...prev]);
         } finally { setLoading(false); }
     }, [pagination, loading]);
 
     useEffect(() => {
         const el = document.getElementById('messages-container');
-        const handleScroll = () => { if (el?.scrollTop === 0 && pagination.prev_page_url) loadMore(); };
+        const handleScroll = () => { if (el?.scrollTop === 0 && pagination.next_page_url) loadMore(); };
         el?.addEventListener('scroll', handleScroll);
         return () => el?.removeEventListener('scroll', handleScroll);
-    }, [loadMore, pagination.prev_page_url]);
+    }, [loadMore, pagination.next_page_url]);
 
     const handleFileSelect = (file) => {
         if (!file) return;
@@ -261,17 +270,19 @@ export default function ChatMain({ conversations, activeConversation, messages: 
         const isTextOnly = msgText && !selectedFile;
         const tempId = 'temp-' + Date.now();
 
+        const textVal = msgText;
+        const fileToSend = selectedFile;
+
         const optimisticMessage = {
             id: tempId, conversation_id: conv.id, sender_id: auth.user.id,
-            tipe_pesan: 'text', isi_pesan: msgText,
-            file_path: null, file_type: null, file_name: null, file_size: null,
+            tipe_pesan: fileToSend ? 'file' : 'text', isi_pesan: textVal,
+            file_path: null, file_type: fileToSend?.type || null, file_name: fileToSend?.name || null,
+            file_size: fileToSend?.size || null,
             read_at: null, created_at: new Date().toISOString(),
             sender: { id: auth.user.id, name: auth.user.name, username: auth.user.username },
         };
         setMessages((prev) => [...prev, optimisticMessage]);
-        const textVal = msgText;
         setMsgText('');
-        clearFileSelection();
 
         const sendUrl = '/chat/' + conv.id + '/send';
         try {
@@ -282,16 +293,16 @@ export default function ChatMain({ conversations, activeConversation, messages: 
             } else {
                 const formData = new FormData();
                 if (textVal) formData.append('isi_pesan', textVal);
-                if (selectedFile) formData.append('file', selectedFile);
+                if (fileToSend) formData.append('file', fileToSend);
                 const res = await axios.post(sendUrl, formData, {
                     onUploadProgress: (e) => {
                         if (e.lengthComputable) setUploadProgress(Math.round((e.loaded * 100) / e.total));
                     },
                 });
                 responseData = res.data;
-                setUploadProgress(null);
             }
             if (responseData) {
+                clearFileSelection();
                 setMessages((prev) => prev.map((msg) => msg.id === tempId ? responseData : msg));
                 // Update sidebar with sent message
                 if (conv) {
@@ -323,7 +334,14 @@ export default function ChatMain({ conversations, activeConversation, messages: 
                     });
                 }
             }
-        } catch (err) { console.error('Send failed:', err); setUploadProgress(null); }
+        } catch (err) {
+            console.error('Send failed:', err);
+            setMessages((prev) => prev.filter((msg) => msg.id !== tempId));
+            setMsgText(textVal);
+            alert(err.response?.data?.message || 'Pesan gagal dikirim. Silakan coba lagi.');
+        } finally {
+            setUploadProgress(null);
+        }
     };
 
     const formatFileSize = (bytes) => {
@@ -375,35 +393,18 @@ export default function ChatMain({ conversations, activeConversation, messages: 
     return (
         <div className="flex flex-col sm:flex-row dvh-fallback" style={{ height: '100dvh' }}>
             <Head title={conv ? conversationName : 'Chat'} />
-            <style>{`
-                .wa-bubble-mine { background-color: #D9FDD3; border-radius: 8px 0 8px 8px; }
-                .wa-bubble-other { background-color: #FFFFFF; border-radius: 0 8px 8px 8px; }
-                .chat-bg {
-                    background-color: #ECE5DD;
-                    background-image: url("data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%23D1C7B7' fill-opacity='0.15'%3E%3Cpath d='M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
-                }
-                .wa-scroll::-webkit-scrollbar { width: 6px; }
-                .wa-scroll::-webkit-scrollbar-track { background: transparent; }
-                .wa-scroll::-webkit-scrollbar-thumb { background: #CCC; border-radius: 3px; }
-                /* Safari & iOS fixes */
-                input, textarea, select { -webkit-appearance: none; appearance: none; }
-                .safe-bottom { padding-bottom: env(safe-area-inset-bottom, 0px); }
-                @supports (height: 100dvh) {
-                    .dvh-fallback { height: 100dvh; }
-                }
-            `}</style>
 
             {/* ===== SIDEBAR: Conversation List ===== */}
-            <div className={`${mobileView === 'chat' && conv ? 'hidden' : 'flex'} sm:flex w-full sm:w-[350px] lg:w-[400px] flex-col border-r border-gray-200 bg-white shrink-0`}>
+            <div className={`${mobileView === 'chat' && conv ? 'hidden' : 'flex'} sm:flex w-full sm:w-[350px] lg:w-[400px] flex-col border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shrink-0`}>
                 {/* Header */}
-                <div className="safe-area-top flex items-center justify-between bg-[#075E54] px-4 py-3 text-white">
+                <div className="safe-area-top brand-gradient flex items-center justify-between px-4 py-3 text-white">
                     <div className="relative" ref={menuRef}>
                         <button onClick={() => setShowMenu(!showMenu)}
-                            className="flex items-center gap-2 rounded-full py-1 pr-2 hover:bg-white/10">
-                            <div className="relative flex h-8 w-8 items-center justify-center rounded-full bg-white/20 text-xs font-bold">
+                            className="flex items-center gap-2 rounded-full py-1 pr-2 hover:bg-white/10 dark:hover:bg-slate-900/10">
+                            <div className="relative flex h-8 w-8 items-center justify-center rounded-full bg-white/20 dark:bg-slate-900/20 text-xs font-bold">
                                 {auth.user?.name?.charAt(0).toUpperCase() || '?'}
                                 {totalUnread > 0 && (
-                                    <span className="absolute -right-2 -top-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-red-500 px-1 text-[9px] font-bold text-white ring-2 ring-[#075E54]">
+                                    <span className="absolute -right-2 -top-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-red-500 px-1 text-[9px] font-bold text-white ring-2 ring-brand-500">
                                         {totalUnread > 99 ? '99+' : totalUnread}
                                     </span>
                                 )}
@@ -411,10 +412,10 @@ export default function ChatMain({ conversations, activeConversation, messages: 
                             <span className="hidden sm:block text-sm font-medium max-w-[120px] truncate">{auth.user?.name}</span>
                         </button>
                         {showMenu && (
-                            <div className="absolute left-0 top-12 z-50 w-48 rounded-lg bg-white py-1 shadow-lg ring-1 ring-black/5">
+                            <div className="absolute left-0 top-12 z-50 w-48 rounded-lg bg-white dark:bg-slate-900 py-1 shadow-lg ring-1 ring-black/5">
                                 <div className="border-b border-gray-100 px-4 py-2">
-                                    <p className="text-sm font-medium text-gray-900">{auth.user?.name}</p>
-                                    <p className="text-xs text-gray-500">@{auth.user?.username}</p>
+                                    <p className="text-sm font-medium text-slate-900 dark:text-slate-100">{auth.user?.name}</p>
+                                    <p className="text-xs text-slate-500 dark:text-slate-400">@{auth.user?.username}</p>
                                 </div>
                                 <button onClick={handleLogout}
                                     className="flex w-full items-center gap-3 px-4 py-2.5 text-sm text-red-600 hover:bg-red-50">
@@ -426,26 +427,29 @@ export default function ChatMain({ conversations, activeConversation, messages: 
                             </div>
                         )}
                     </div>
-                    <button onClick={() => setShowCreateModal(true)} className="rounded-full p-2 hover:bg-white/10">
-                        <svg className="h-6 w-6" viewBox="0 0 24 24" fill="currentColor">
-                            <path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/>
-                        </svg>
-                    </button>
+                    <div className="flex items-center gap-1">
+                        <ThemeToggle />
+                        <button onClick={() => setShowCreateModal(true)} className="rounded-full p-2 transition-colors hover:bg-white/10 dark:hover:bg-slate-900/10">
+                            <svg className="h-6 w-6" viewBox="0 0 24 24" fill="currentColor">
+                                <path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/>
+                            </svg>
+                        </button>
+                    </div>
                 </div>
                 {/* Search — WA style */}
-                <div className="bg-white px-3 py-2">
-                    <div className="flex items-center gap-3 rounded-lg bg-[#F0F2F5] px-4 py-2">
-                        <svg className="h-5 w-5 shrink-0 text-[#54656F]" viewBox="0 0 24 24" fill="currentColor">
+                <div className="bg-white dark:bg-slate-900 px-3 py-2">
+                    <div className="flex items-center gap-3 rounded-lg bg-slate-100 dark:bg-slate-800 px-4 py-2">
+                        <svg className="h-5 w-5 shrink-0 text-slate-500 dark:text-slate-400" viewBox="0 0 24 24" fill="currentColor">
                             <path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/>
                         </svg>
-                        <input type="text" placeholder="Cari atau mulai chat baru" className="w-full bg-transparent text-sm outline-none text-[#111B21] placeholder-[#667781]" />
-                        <svg className="h-5 w-5 shrink-0 text-[#54656F]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+                        <input type="text" placeholder="Cari atau mulai chat baru" className="w-full border-0 bg-transparent text-sm text-slate-900 outline-none placeholder-slate-400 focus:ring-0 dark:text-slate-100 dark:placeholder-slate-500" />
+                        <svg className="h-5 w-5 shrink-0 text-slate-500 dark:text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
                     </div>
                 </div>
                 {/* List */}
                 <div className="flex-1 overflow-y-auto wa-scroll">
                     {convList.length === 0 ? (
-                        <div className="flex flex-1 flex-col items-center justify-center px-8 text-center text-[#667781]">
+                        <div className="flex flex-1 flex-col items-center justify-center px-8 text-center text-slate-500 dark:text-slate-400">
                             <svg className="mb-6 h-24 w-24 opacity-40" viewBox="0 0 24 24" fill="currentColor">
                                 <path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H5.17L4 17.17V4h16v12z"/>
                                 <path d="M7 9h2v2H7zm4 0h2v2h-2zm4 0h2v2h-2z"/>
@@ -485,32 +489,32 @@ export default function ChatMain({ conversations, activeConversation, messages: 
                             return (
                                 <div key={c.id}
                                     onClick={() => selectConversation(c.id)}
-                                    className={`flex cursor-pointer items-center gap-3 border-b border-[#F0F2F5] px-4 py-3 transition-colors ${
-                                        isActive ? 'bg-[#F0F2F5]' : 'hover:bg-gray-50'
+                                    className={`flex cursor-pointer items-center gap-3 border-b border-slate-200 dark:border-slate-700 px-4 py-3 transition-colors ${
+                                        isActive ? 'bg-slate-100 dark:bg-slate-800' : 'hover:bg-slate-50 dark:hover:bg-slate-800'
                                     }`}>
                                     {/* Avatar with online dot */}
                                     <div className="relative shrink-0">
                                         <div className={`flex h-12 w-12 items-center justify-center rounded-full text-sm font-bold ${
-                                            isActive ? 'bg-[#075E54] text-white' : 'bg-[#DFE5E7] text-[#54656F]'
+                                            isActive ? 'bg-brand-600 text-white' : 'bg-slate-200 dark:bg-slate-700 text-slate-500 dark:text-slate-400'
                                         }`}>{initLetter}</div>
                                         {c.unread_count > 0 && (
-                                            <span className="absolute -right-1 -top-1 z-10 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[#25D366] px-1.5 text-[11px] font-bold text-white shadow">
+                                            <span className="absolute -right-1 -top-1 z-10 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-brand-500 px-1.5 text-[11px] font-bold text-white shadow">
                                                 {c.unread_count > 99 ? '99+' : c.unread_count}
                                             </span>
                                         )}
                                     </div>
                                     <div className="flex-1 min-w-0">
                                         <div className="flex items-baseline justify-between">
-                                            <h3 className={`truncate text-[15px] ${c.unread_count > 0 ? 'font-semibold text-[#111B21]' : 'text-[#111B21]'}`}>{name}</h3>
-                                            <span className="ml-2 shrink-0 text-[12px] text-[#667781]">
+                                            <h3 className={`truncate text-[15px] ${c.unread_count > 0 ? 'font-semibold text-slate-900 dark:text-slate-100' : 'text-slate-900 dark:text-slate-100'}`}>{name}</h3>
+                                            <span className="ml-2 shrink-0 text-[12px] text-slate-500 dark:text-slate-400">
                                                 {fmtTime(c.last_message?.created_at)}
                                             </span>
                                         </div>
                                         <div className="flex items-center gap-1">
                                             {c.last_message?.sender_id === auth.user.id && (
-                                                <span className="text-[11px] text-[#8696A0]">✓✓</span>
+                                                <span className="text-[11px] text-slate-400 dark:text-slate-500">✓✓</span>
                                             )}
-                                            <p className={`truncate text-[14px] ${c.unread_count > 0 ? 'text-[#3B4A54] font-medium' : 'text-[#667781]'}`}>
+                                            <p className={`truncate text-[14px] ${c.unread_count > 0 ? 'text-slate-700 dark:text-slate-300 font-medium' : 'text-slate-500 dark:text-slate-400'}`}>
                                                 {previewText || (c.tipe === 'grup' ? (ou?.map(m => m.name).join(', ') || '') : '')}
                                             </p>
                                         </div>
@@ -528,7 +532,7 @@ export default function ChatMain({ conversations, activeConversation, messages: 
                 onDragLeave={(e) => { e.preventDefault(); if (!e.currentTarget.contains(e.relatedTarget)) setDragOver(false); }}
                 onDrop={(e) => { e.preventDefault(); setDragOver(false); const f = e.dataTransfer.files[0]; if (f) handleFileSelect(f); }}>
                 {!conv ? (
-                    <div className="hidden sm:flex flex-1 flex-col items-center justify-center bg-gray-50 text-gray-400">
+                    <div className="hidden sm:flex flex-1 flex-col items-center justify-center bg-slate-50 dark:bg-slate-950 text-slate-400 dark:text-slate-500">
                         <svg className="mb-4 h-20 w-20 opacity-30" viewBox="0 0 24 24" fill="currentColor">
                             <path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H5.17L4 17.17V4h16v12z"/>
                         </svg>
@@ -537,18 +541,18 @@ export default function ChatMain({ conversations, activeConversation, messages: 
                 ) : (
                     <>
                         {/* Chat Header */}
-                        <div className="safe-area-top flex items-center gap-3 bg-[#075E54] px-4 py-3 text-white shadow-sm">
-                            <button onClick={() => setMobileView('list')} className="relative flex sm:hidden items-center justify-center rounded-full p-1 hover:bg-white/10">
+                        <div className="safe-area-top brand-gradient flex items-center gap-3 px-4 py-3 text-white shadow-sm">
+                            <button onClick={() => setMobileView('list')} className="relative flex sm:hidden items-center justify-center rounded-full p-1 hover:bg-white/10 dark:hover:bg-slate-900/10">
                                 <svg className="h-6 w-6" viewBox="0 0 24 24" fill="currentColor">
                                     <path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/>
                                 </svg>
                                 {totalUnread > 0 && (
-                                    <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-red-500 px-1 text-[9px] font-bold text-white ring-2 ring-[#075E54]">
+                                    <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-red-500 px-1 text-[9px] font-bold text-white ring-2 ring-brand-500">
                                         {totalUnread > 99 ? '99+' : totalUnread}
                                     </span>
                                 )}
                             </button>
-                            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#DFE5E7] text-sm font-bold text-[#54656F]">
+                            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-200 dark:bg-slate-700 text-sm font-bold text-slate-500 dark:text-slate-400">
                                 {conv.tipe === 'grup' ? (conv.nama_grup || 'G').charAt(0).toUpperCase()
                                     : (otherMembers[0]?.name || '?').charAt(0).toUpperCase()}
                             </div>
@@ -560,18 +564,18 @@ export default function ChatMain({ conversations, activeConversation, messages: 
                                         : (isOnline(otherMembers[0]) ? 'online' : lastSeenText(otherMembers[0]))}
                                 </p>
                             </div>
-
+                            <ThemeToggle />
                         </div>
 
                         {/* Messages */}
-                        <div id="messages-container" className="chat-bg flex-1 overflow-y-auto px-3 pt-3 pb-20 wa-scroll text-gray-900 min-h-0"
+                        <div id="messages-container" className="chat-bg flex-1 overflow-y-auto px-3 pt-3 pb-20 wa-scroll text-slate-900 dark:text-slate-100 min-h-0"
                             onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); setDragOver(true); }}
                             onDragLeave={(e) => { e.preventDefault(); if (!e.currentTarget.contains(e.relatedTarget)) setDragOver(false); }}
                             onDrop={(e) => { e.preventDefault(); e.stopPropagation(); setDragOver(false); const f = e.dataTransfer.files[0]; if (f) handleFileSelect(f); }}>
-                            {loading && <div className="py-4 text-center text-xs text-gray-500">Memuat pesan lama...</div>}
+                            {loading && <div className="py-4 text-center text-xs text-slate-500 dark:text-slate-400">Memuat pesan lama...</div>}
                             <div className="space-y-1">
                                 {messages.length === 0 ? (
-                                    <div className="flex flex-col items-center justify-center py-16 text-gray-500">
+                                    <div className="flex flex-col items-center justify-center py-16 text-slate-500 dark:text-slate-400">
                                         <p className="text-sm">Belum ada pesan</p>
                                         <p className="mt-1 text-xs">Kirim pesan pertama!</p>
                                     </div>
@@ -581,7 +585,7 @@ export default function ChatMain({ conversations, activeConversation, messages: 
                                     return (
                                         <div key={msg.id} className={`flex ${isMine ? 'justify-end' : 'justify-start'} ${showSender ? 'mt-3' : 'mt-0.5'}`}>
                                             <div className={`relative max-w-[75%] ${isMine ? 'wa-bubble-mine' : 'wa-bubble-other shadow-sm'} px-3 py-1.5`}>
-                                                {showSender && <p className="mb-0.5 text-xs font-semibold text-[#06CF9C]">{msg.sender?.name}</p>}
+                                                {showSender && <p className="mb-0.5 text-xs font-semibold text-brand-600 dark:text-brand-400">{msg.sender?.name}</p>}
                                                 {msg.tipe_pesan === 'file' ? (
                                                     <div>
                                                         {msg.file_type?.startsWith('image/') && msg.file_path ? (
@@ -589,7 +593,7 @@ export default function ChatMain({ conversations, activeConversation, messages: 
                                                                 <img src={'/storage/' + msg.file_path} alt={msg.file_name}
                                                                     className="max-h-64 w-full cursor-pointer rounded-t-lg object-cover hover:opacity-90 transition"
                                                                     onClick={() => setLightbox({ src: '/storage/' + msg.file_path, name: msg.file_name })} />
-                                                                {msg.file_name && <p className="px-3 pt-1 text-xs text-gray-500 truncate">{msg.file_name}</p>}
+                                                                {msg.file_name && <p className={`px-3 pt-1 text-xs truncate ${isMine ? 'text-white/80' : 'text-slate-500 dark:text-slate-400'}`}>{msg.file_name}</p>}
                                                             </div>
                                                         ) : (
                                                             <a href={'/storage/' + msg.file_path} target="_blank" rel="noopener noreferrer"
@@ -603,13 +607,13 @@ export default function ChatMain({ conversations, activeConversation, messages: 
                                                         )}
                                                     </div>
                                                 ) : (
-                                                    <p style={{color:'#111B21',fontSize:'14px',lineHeight:'20px',whiteSpace:'pre-wrap',margin:0}}>
+                                                    <p style={{fontSize:'14px',lineHeight:'20px',whiteSpace:'pre-wrap',margin:0}}>
                                                         {msg.isi_pesan}
                                                     </p>
                                                 )}
-                                                <div className="-mr-1 -mb-0.5 flex items-center justify-end gap-0.5 text-[11px] text-gray-500">
+                                                <div className={`-mr-1 -mb-0.5 flex items-center justify-end gap-0.5 text-[11px] ${isMine ? 'text-white/75' : 'text-slate-500 dark:text-slate-400'}`}>
                                                     <span>{new Date(msg.created_at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}</span>
-                                                    {isMine && <span className={msg.read_at ? 'text-[#53BDEB]' : ''}>{msg.read_at ? '✓✓' : '✓'}</span>}
+                                                    {isMine && <span className={msg.read_at ? 'text-sky-200' : ''}>{msg.read_at ? '✓✓' : '✓'}</span>}
                                                 </div>
                                             </div>
                                         </div>
@@ -621,26 +625,26 @@ export default function ChatMain({ conversations, activeConversation, messages: 
 
                         {/* Upload progress */}
                         {uploadProgress !== null && (
-                            <div className="bg-gray-100 px-4 py-2">
-                                <div className="h-1 w-full overflow-hidden rounded-full bg-gray-200">
-                                    <div className="h-full rounded-full bg-[#25D366] transition-all" style={{ width: uploadProgress + '%' }} />
+                            <div className="bg-slate-100 dark:bg-slate-900 px-4 py-2">
+                                <div className="h-1 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700">
+                                    <div className="h-full rounded-full bg-brand-500 transition-all" style={{ width: uploadProgress + '%' }} />
                                 </div>
-                                <p className="mt-1 text-xs text-gray-500">Mengupload... {uploadProgress}%</p>
+                                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Mengupload... {uploadProgress}%</p>
                             </div>
                         )}
 
                         {/* File preview */}
                         {filePreview && (
-                            <div className="bg-gray-100 px-3 py-2">
-                                <div className="flex items-center gap-3 rounded-lg bg-white p-2">
+                            <div className="bg-slate-100 dark:bg-slate-900 px-3 py-2">
+                                <div className="flex items-center gap-3 rounded-lg bg-white dark:bg-slate-900 p-2">
                                     {filePreview.isImage ? <img src={filePreview.url} alt="preview" className="h-10 w-10 rounded object-cover" />
                                         : <span className="text-2xl">📎</span>}
                                     <div className="flex-1 min-w-0">
                                         <p className="truncate text-sm font-medium">{filePreview.name}</p>
-                                        <p className="text-xs text-gray-500">{filePreview.size}</p>
+                                        <p className="text-xs text-slate-500 dark:text-slate-400">{filePreview.size}</p>
                                     </div>
                                     <button onClick={() => clearFileSelection()}
-                                        className="text-gray-500 hover:text-gray-700">
+                                        className="text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300">
                                         <svg className="h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
                                             <path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/>
                                         </svg>
@@ -650,10 +654,10 @@ export default function ChatMain({ conversations, activeConversation, messages: 
                         )}
 
                         {/* Input */}
-                        <div className="bg-gray-100 px-3 py-2" style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 8px)' }}>
+                        <div className="bg-slate-100 dark:bg-slate-900 px-3 py-2" style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 8px)' }}>
                             <form onSubmit={sendMessage} className="flex items-center gap-2">
                                 <button type="button" onClick={() => fileInputRef.current?.click()}
-                                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-gray-500 hover:bg-white/50">
+                                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-slate-500 dark:text-slate-400 hover:bg-white/50 dark:hover:bg-slate-900/50">
                                     <svg className="h-6 w-6" viewBox="0 0 24 24" fill="currentColor">
                                         <path d="M16.5 6v11.5c0 2.21-1.79 4-4 4s-4-1.79-4-4V5c0-1.38 1.12-2.5 2.5-2.5s2.5 1.12 2.5 2.5v10.5c0 .55-.45 1-1 1s-1-.45-1-1V6H10v9.5c0 1.38 1.12 2.5 2.5 2.5s2.5-1.12 2.5-2.5V5c0-2.21-1.79-4-4-4S7 2.79 7 5v12.5c0 3.04 2.46 5.5 5.5 5.5s5.5-2.46 5.5-5.5V6h-1.5z"/>
                                     </svg>
@@ -666,11 +670,11 @@ export default function ChatMain({ conversations, activeConversation, messages: 
                                         onChange={(e) => setMsgText(e.target.value)}
                                         onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(e); } }}
                                         placeholder="Ketik pesan"
-                                        className="w-full rounded-full border-0 bg-white px-4 py-2.5 text-sm outline-none shadow-sm" />
+                                        className="w-full rounded-full border-0 bg-white px-4 py-2.5 text-sm text-slate-900 outline-none shadow-sm placeholder-slate-400 focus:ring-0 dark:bg-slate-900 dark:text-slate-100 dark:placeholder-slate-500" />
                                 </div>
                                 <button type="submit" disabled={!msgText && !selectedFile}
-                                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full disabled:opacity-30">
-                                    <svg className="h-6 w-6" viewBox="0 0 24 24" fill="#00A884">
+                                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-brand-600 transition-transform hover:scale-105 active:scale-95 disabled:opacity-30">
+                                    <svg className="h-6 w-6" viewBox="0 0 24 24" fill="currentColor">
                                         <path d="M1.101 21.757L23.8 12.028 1.101 2.3l.011 7.912 13.623 1.816-13.623 1.817-.011 7.912z"/>
                                     </svg>
                                 </button>
@@ -679,10 +683,10 @@ export default function ChatMain({ conversations, activeConversation, messages: 
 
                         {/* Drag overlay */}
                         {dragOver && (
-                            <div className="pointer-events-none absolute inset-0 z-50 flex items-center justify-center bg-[#075E54]/20">
-                                <div className="rounded-2xl border-2 border-dashed border-[#25D366] bg-white/95 p-8 text-center shadow-xl">
-                                    <p className="text-lg font-semibold text-[#075E54]">Lepaskan file di sini</p>
-                                    <p className="mt-1 text-sm text-gray-500">PDF, DOCX, XLSX, JPG, PNG (maks 20MB)</p>
+                            <div className="pointer-events-none absolute inset-0 z-50 flex items-center justify-center bg-brand-600/20">
+                                <div className="rounded-2xl border-2 border-dashed border-brand-500 bg-white/95 dark:bg-slate-900/95 p-8 text-center shadow-xl">
+                                    <p className="text-lg font-semibold text-brand-600 dark:text-brand-400">Lepaskan file di sini</p>
+                                    <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">PDF, DOCX, XLSX, JPG, PNG (maks 20MB)</p>
                                 </div>
                             </div>
                         )}
@@ -693,8 +697,8 @@ export default function ChatMain({ conversations, activeConversation, messages: 
                                 <div className="relative max-h-full max-w-full" onClick={(e) => e.stopPropagation()}>
                                     <img src={lightbox.src} alt={lightbox.name} className="max-h-[85vh] max-w-full rounded-lg object-contain" />
                                     <div className="mt-3 flex items-center justify-center gap-3">
-                                        <a href={lightbox.src} download className="rounded-full bg-white/20 px-5 py-2 text-sm text-white backdrop-blur hover:bg-white/30">⬇ Download</a>
-                                        <button onClick={() => setLightbox(null)} className="rounded-full bg-white/20 px-5 py-2 text-sm text-white backdrop-blur hover:bg-white/30">✕ Tutup</button>
+                                        <a href={lightbox.src} download className="rounded-full bg-white/20 dark:bg-slate-900/20 px-5 py-2 text-sm text-white backdrop-blur hover:bg-white/30 dark:hover:bg-slate-900/30">⬇ Download</a>
+                                        <button onClick={() => setLightbox(null)} className="rounded-full bg-white/20 dark:bg-slate-900/20 px-5 py-2 text-sm text-white backdrop-blur hover:bg-white/30 dark:hover:bg-slate-900/30">✕ Tutup</button>
                                     </div>
                                 </div>
                             </div>
@@ -706,7 +710,7 @@ export default function ChatMain({ conversations, activeConversation, messages: 
             {/* FAB for new chat (mobile only) */}
             {mobileView === 'list' && (
                 <button onClick={() => setShowCreateModal(true)}
-                    className="fixed bottom-6 right-6 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-[#25D366] text-white shadow-lg hover:bg-[#20BD5E] sm:hidden">
+                    className="fixed bottom-6 right-6 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-brand-500 text-white shadow-lg hover:bg-brand-500 sm:hidden">
                     <svg className="h-7 w-7" viewBox="0 0 24 24" fill="currentColor"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
                 </button>
             )}
@@ -714,19 +718,19 @@ export default function ChatMain({ conversations, activeConversation, messages: 
             {/* Create Modal */}
             {showCreateModal && (
                 <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center">
-                    <div className="w-full rounded-t-2xl bg-white p-6 shadow-xl sm:max-w-md sm:rounded-2xl">
+                    <div className="w-full rounded-t-2xl bg-white dark:bg-slate-900 p-6 shadow-xl sm:max-w-md sm:rounded-2xl">
                         <div className="mb-4 flex items-center justify-between">
                             <h2 className="text-lg font-semibold">Percakapan Baru</h2>
-                            <button onClick={() => setShowCreateModal(false)} className="text-gray-500">
+                            <button onClick={() => setShowCreateModal(false)} className="text-slate-500 dark:text-slate-400">
                                 <svg className="h-6 w-6" viewBox="0 0 24 24" fill="currentColor"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
                             </button>
                         </div>
                         <form onSubmit={createConversation}>
                             {auth.user?.role !== 'guest' && (
                                 <div className="mb-4">
-                                    <label className="mb-1 block text-xs font-medium text-gray-500">Tipe</label>
+                                    <label className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">Tipe</label>
                                     <select value={data.tipe} onChange={(e) => setData('tipe', e.target.value)}
-                                        className="w-full rounded-lg border border-gray-200 bg-gray-50 px-3 py-2.5 text-sm outline-none focus:border-[#25D366]">
+                                        className="w-full rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-3 py-2.5 text-sm outline-none focus:border-brand-500">
                                         <option value="personal">Personal</option>
                                         <option value="grup">Grup</option>
                                     </select>
@@ -734,31 +738,31 @@ export default function ChatMain({ conversations, activeConversation, messages: 
                             )}
                             {data.tipe === 'grup' && (
                                 <div className="mb-4">
-                                    <label className="mb-1 block text-xs font-medium text-gray-500">Nama Grup</label>
+                                    <label className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">Nama Grup</label>
                                     <input type="text" value={data.nama_grup} onChange={(e) => setData('nama_grup', e.target.value)}
-                                        className="w-full rounded-lg border border-gray-200 bg-gray-50 px-3 py-2.5 text-sm outline-none focus:border-[#25D366]" placeholder="Nama grup..." />
+                                        className="w-full rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-3 py-2.5 text-sm outline-none focus:border-brand-500" placeholder="Nama grup..." />
                                 </div>
                             )}
                             <div className="mb-4">
-                                <label className="mb-1 block text-xs font-medium text-gray-500">Anggota</label>
-                                <div className="max-h-40 space-y-1 overflow-y-auto rounded-lg border border-gray-200 p-2">
+                                <label className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">Anggota</label>
+                                <div className="max-h-40 space-y-1 overflow-y-auto rounded-lg border border-slate-200 dark:border-slate-800 p-2">
                                     {users.map((user) => (
-                                        <label key={user.id} className="flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2 hover:bg-gray-50">
-                                            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gray-200 text-xs font-bold text-gray-600">
+                                        <label key={user.id} className="flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2 hover:bg-slate-50 dark:hover:bg-slate-800">
+                                            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-200 dark:bg-slate-700 text-xs font-bold text-slate-600 dark:text-slate-400">
                                                 {user.name.charAt(0).toUpperCase()}
                                             </div>
                                             <div className="flex-1">
                                                 <p className="text-sm font-medium">{user.name}</p>
-                                                <p className="text-xs text-gray-500">@{user.username}</p>
+                                                <p className="text-xs text-slate-500 dark:text-slate-400">@{user.username}</p>
                                             </div>
                                             <input type="checkbox" checked={data.members.includes(user.id)}
-                                                onChange={() => toggleMember(user.id)} className="h-5 w-5 rounded accent-[#25D366]" />
+                                                onChange={() => toggleMember(user.id)} className="h-5 w-5 rounded accent-brand-500" />
                                         </label>
                                     ))}
                                 </div>
                             </div>
                             <button type="submit" disabled={processing || data.members.length === 0}
-                                className="w-full rounded-lg bg-[#075E54] py-3 text-sm font-semibold text-white hover:bg-[#054D44] disabled:opacity-50">
+                                className="w-full rounded-lg bg-brand-600 py-3 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-50">
                                 Buat Percakapan
                             </button>
                         </form>

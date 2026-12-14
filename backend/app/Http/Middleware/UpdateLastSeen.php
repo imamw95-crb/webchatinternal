@@ -19,6 +19,14 @@ class UpdateLastSeen
         if (Auth::check()) {
             $user = Auth::user();
 
+            if (! $user->status_aktif) {
+                Auth::logout();
+                $request->session()->invalidate();
+                $request->session()->regenerateToken();
+
+                return $next($request);
+            }
+
             if (! $user->last_seen_at || $user->last_seen_at->diffInSeconds(now()) > 60) {
                 DB::table('users')->where('id', $user->id)->update(['last_seen_at' => now()]);
                 $user->last_seen_at = now();

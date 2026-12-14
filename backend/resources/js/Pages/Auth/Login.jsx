@@ -2,15 +2,16 @@ import InputError from '@/Components/InputError';
 import InputLabel from '@/Components/InputLabel';
 import PrimaryButton from '@/Components/PrimaryButton';
 import TextInput from '@/Components/TextInput';
+import ThemeToggle from '@/Components/ThemeToggle';
 import { Head, Link, useForm, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 
 export default function Login({ status }) {
-    const { captcha } = usePage().props;
-    const [loginType, setLoginType] = useState('pasien'); // 'pasien' | 'petugas'
+    const { captcha, defaultLoginType = 'pasien' } = usePage().props;
+    const [loginType, setLoginType] = useState(defaultLoginType); // 'pasien' | 'petugas'
 
     const { data, setData, post, processing, errors, reset } = useForm({
-        login_type: 'pasien',
+        login_type: defaultLoginType,
         no_rm: '',
         username: '',
         password: '',
@@ -38,7 +39,7 @@ export default function Login({ status }) {
         <>
             <Head title="Masuk" />
 
-            <div className="flex min-h-screen min-h-screen-fix flex-col bg-gray-100">
+            <div className="flex min-h-screen min-h-screen-fix flex-col bg-slate-100 dark:bg-slate-900">
                 <style>{`
                     @supports (height: 100dvh) { .min-h-screen-fix { min-height: 100dvh; } }
                     @keyframes float {
@@ -49,11 +50,14 @@ export default function Login({ status }) {
                 `}</style>
 
                 {/* Hero Section */}
-                <div className="relative overflow-hidden bg-gradient-to-br from-[#075E54] via-[#128C7E] to-[#25D366] px-4 pb-16 pt-10 text-white">
+                <div className="relative overflow-hidden bg-gradient-to-br from-brand-800 via-brand-600 to-brand-400 px-4 pb-16 pt-10 text-white">
+                    <div className="absolute right-4 top-4 z-20 safe-area-top">
+                        <ThemeToggle />
+                    </div>
                     <div className="pointer-events-none absolute inset-0 overflow-hidden">
-                        <div className="absolute -left-10 -top-10 h-40 w-40 rounded-full bg-white/5 blur-2xl"></div>
-                        <div className="absolute -bottom-10 -right-10 h-60 w-60 rounded-full bg-white/5 blur-3xl"></div>
-                        <div className="absolute left-1/3 top-1/4 h-24 w-24 rounded-full bg-white/[0.03] blur-xl"></div>
+                        <div className="absolute -left-10 -top-10 h-40 w-40 rounded-full bg-white/5 dark:bg-slate-900/5 blur-2xl"></div>
+                        <div className="absolute -bottom-10 -right-10 h-60 w-60 rounded-full bg-white/5 dark:bg-slate-900/5 blur-3xl"></div>
+                        <div className="absolute left-1/3 top-1/4 h-24 w-24 rounded-full bg-white dark:bg-slate-900/[0.03] blur-xl"></div>
                     </div>
 
                     <div className="absolute right-6 top-8 opacity-10">
@@ -64,7 +68,7 @@ export default function Login({ status }) {
 
                     <div className="relative z-10 mx-auto max-w-lg text-center">
                         <div className="mb-5 flex justify-center">
-                            <div className="flex h-20 w-20 items-center justify-center rounded-2xl bg-white/15 backdrop-blur-lg">
+                            <div className="flex h-20 w-20 items-center justify-center rounded-2xl bg-white/15 dark:bg-slate-900/15 backdrop-blur-lg">
                                 <svg className="h-10 w-10 text-white" viewBox="0 0 24 24" fill="currentColor">
                                     <path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H5.17L4 17.17V4h16v12z"/>
                                 </svg>
@@ -82,7 +86,7 @@ export default function Login({ status }) {
                 {/* Form Section */}
                 <div className="px-4 pb-8 sm:px-6">
                     <div className="mx-auto max-w-md">
-                        <div className="overflow-hidden rounded-xl bg-white shadow-lg">
+                        <div className="overflow-hidden rounded-xl bg-white dark:bg-slate-900 shadow-lg">
                             {/* Tab Switcher */}
                             <div className="flex border-b border-gray-100">
                                 <button
@@ -90,8 +94,8 @@ export default function Login({ status }) {
                                     onClick={() => switchTab('pasien')}
                                     className={`flex-1 py-3.5 text-sm font-medium transition-all duration-200 relative ${
                                         loginType === 'pasien'
-                                            ? 'text-[#075E54]'
-                                            : 'text-gray-400 hover:text-gray-600'
+                                            ? 'text-brand-600 dark:text-brand-400'
+                                            : 'text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-400'
                                     }`}
                                 >
                                     <span className="flex items-center justify-center gap-1.5">
@@ -101,7 +105,7 @@ export default function Login({ status }) {
                                         Pasien / Guest
                                     </span>
                                     {loginType === 'pasien' && (
-                                        <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#075E54]"></span>
+                                        <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-brand-600"></span>
                                     )}
                                 </button>
                                 <button
@@ -109,8 +113,8 @@ export default function Login({ status }) {
                                     onClick={() => switchTab('petugas')}
                                     className={`flex-1 py-3.5 text-sm font-medium transition-all duration-200 relative ${
                                         loginType === 'petugas'
-                                            ? 'text-[#075E54]'
-                                            : 'text-gray-400 hover:text-gray-600'
+                                            ? 'text-brand-600 dark:text-brand-400'
+                                            : 'text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-400'
                                     }`}
                                 >
                                     <span className="flex items-center justify-center gap-1.5">
@@ -120,7 +124,7 @@ export default function Login({ status }) {
                                         Petugas
                                     </span>
                                     {loginType === 'petugas' && (
-                                        <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#075E54]"></span>
+                                        <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-brand-600"></span>
                                     )}
                                 </button>
                             </div>
@@ -149,7 +153,7 @@ export default function Login({ status }) {
                                                 onChange={(e) => setData('no_rm', e.target.value)}
                                             />
                                             <InputError message={errors.no_rm} className="mt-2" />
-                                            <p className="mt-1.5 text-xs text-gray-400">
+                                            <p className="mt-1.5 text-xs text-slate-400 dark:text-slate-500">
                                                 Masukkan No. Rekam Medis untuk masuk tanpa password
                                             </p>
                                         </div>
@@ -158,7 +162,7 @@ export default function Login({ status }) {
                                         <div>
                                             <InputLabel htmlFor="login_captcha_answer" value="Verifikasi Keamanan" />
                                             <div className="mt-1 flex items-center gap-3">
-                                                <div className="flex h-12 w-24 items-center justify-center rounded-lg bg-gray-100 text-lg font-bold text-gray-700 select-none">
+                                                <div className="flex h-12 w-24 items-center justify-center rounded-lg bg-slate-100 dark:bg-slate-900 text-lg font-bold text-slate-700 dark:text-slate-300 select-none">
                                                     {captcha?.num1 ?? '?'} + {captcha?.num2 ?? '?'}
                                                 </div>
                                                 <TextInput
@@ -171,13 +175,13 @@ export default function Login({ status }) {
                                                     onChange={(e) => setData('captcha_answer', e.target.value)}
                                                 />
                                             </div>
-                                            <p className="mt-1 text-xs text-gray-400">Masukkan hasil penjumlahan di atas</p>
+                                            <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">Masukkan hasil penjumlahan di atas</p>
                                             <InputError message={errors.captcha_answer} className="mt-2" />
                                         </div>
 
                                         <PrimaryButton
                                             type="submit"
-                                            className="w-full justify-center bg-[#075E54] hover:bg-[#054d44] active:bg-[#043d36] transition-all duration-200"
+                                            className="w-full justify-center bg-brand-600 hover:bg-brand-700 active:bg-brand-800 transition-all duration-200"
                                             disabled={processing}
                                         >
                                             {processing ? (
@@ -201,7 +205,7 @@ export default function Login({ status }) {
                                         <div className="text-center">
                                             <Link
                                                 href={route('public.guest.chat.create')}
-                                                className="inline-flex items-center gap-1.5 text-sm text-[#075E54] hover:text-[#054d44] hover:underline transition-colors"
+                                                className="inline-flex items-center gap-1.5 text-sm text-brand-600 dark:text-brand-400 hover:text-brand-700 hover:underline transition-colors"
                                             >
                                                 <svg className="h-4 w-4" viewBox="0 0 24 24" fill="currentColor">
                                                     <path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H5.17L4 17.17V4h16v12z"/>
@@ -253,9 +257,9 @@ export default function Login({ status }) {
                                                     name="remember"
                                                     checked={data.remember}
                                                     onChange={(e) => setData('remember', e.target.checked)}
-                                                    className="h-4 w-4 rounded border-gray-300 text-[#075E54] focus:ring-[#075E54]"
+                                                    className="h-4 w-4 rounded border-slate-300 dark:border-slate-700 text-brand-600 dark:text-brand-400 focus:ring-brand-500"
                                                 />
-                                                <span className="text-sm text-gray-600 select-none">
+                                                <span className="text-sm text-slate-600 dark:text-slate-400 select-none">
                                                     Ingat saya
                                                 </span>
                                             </label>
@@ -263,7 +267,7 @@ export default function Login({ status }) {
 
                                         <PrimaryButton
                                             type="submit"
-                                            className="w-full justify-center bg-[#075E54] hover:bg-[#054d44] active:bg-[#043d36] transition-all duration-200"
+                                            className="w-full justify-center bg-brand-600 hover:bg-brand-700 active:bg-brand-800 transition-all duration-200"
                                             disabled={processing}
                                         >
                                             {processing ? (
@@ -293,7 +297,7 @@ export default function Login({ status }) {
                         <div className="mt-4 text-center">
                             <Link
                                 href="/"
-                                className="inline-flex items-center gap-1.5 text-sm text-gray-500 hover:text-gray-700 transition-colors"
+                                className="inline-flex items-center gap-1.5 text-sm text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300 transition-colors"
                             >
                                 <svg className="h-4 w-4" viewBox="0 0 24 24" fill="currentColor">
                                     <path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/>
@@ -305,7 +309,7 @@ export default function Login({ status }) {
                 </div>
 
                 {/* Footer */}
-                <div className="mt-auto bg-white px-4 py-3 text-center text-xs text-gray-400 border-t border-gray-200">
+                <div className="mt-auto bg-white dark:bg-slate-900 px-4 py-3 text-center text-xs text-slate-400 dark:text-slate-500 border-t border-slate-200 dark:border-slate-800">
                     &copy; {new Date().getFullYear()} RSMP Patrol. All rights reserved.
                 </div>
             </div>

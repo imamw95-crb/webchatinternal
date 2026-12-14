@@ -3,6 +3,7 @@ import InputError from '@/Components/InputError';
 import InputLabel from '@/Components/InputLabel';
 import TextInput from '@/Components/TextInput';
 import PrimaryButton from '@/Components/PrimaryButton';
+import ThemeToggle from '@/Components/ThemeToggle';
 
 export default function PublicChat() {
     const { captcha } = usePage().props;
@@ -22,7 +23,7 @@ export default function PublicChat() {
         <>
             <Head title="Chat Customer Service" />
 
-            <div className="flex min-h-screen min-h-screen-fix flex-col bg-gray-100">
+            <div className="flex min-h-screen min-h-screen-fix flex-col bg-slate-100 dark:bg-slate-900">
                 <style>{`
                     @supports (height: 100dvh) { .min-h-screen-fix { min-height: 100dvh; } }
                     @keyframes float {
@@ -40,12 +41,15 @@ export default function PublicChat() {
                 `}</style>
 
                 {/* Hero Section */}
-                <div className="relative overflow-hidden bg-gradient-to-br from-[#075E54] via-[#128C7E] to-[#25D366] px-4 pb-16 pt-10 text-white">
+                <div className="relative overflow-hidden bg-gradient-to-br from-brand-800 via-brand-600 to-brand-400 px-4 pb-16 pt-10 text-white">
+                    <div className="absolute right-4 top-4 z-20 safe-area-top">
+                        <ThemeToggle />
+                    </div>
                     {/* Decorative Elements */}
                     <div className="pointer-events-none absolute inset-0 overflow-hidden">
-                        <div className="absolute -left-10 -top-10 h-40 w-40 rounded-full bg-white/5 blur-2xl"></div>
-                        <div className="absolute -bottom-10 -right-10 h-60 w-60 rounded-full bg-white/5 blur-3xl"></div>
-                        <div className="absolute left-1/3 top-1/4 h-24 w-24 rounded-full bg-white/[0.03] blur-xl"></div>
+                        <div className="absolute -left-10 -top-10 h-40 w-40 rounded-full bg-white/5 dark:bg-slate-900/5 blur-2xl"></div>
+                        <div className="absolute -bottom-10 -right-10 h-60 w-60 rounded-full bg-white/5 dark:bg-slate-900/5 blur-3xl"></div>
+                        <div className="absolute left-1/3 top-1/4 h-24 w-24 rounded-full bg-white dark:bg-slate-900/[0.03] blur-xl"></div>
                     </div>
 
                     {/* Chat Bubble Decoration */}
@@ -58,7 +62,7 @@ export default function PublicChat() {
                     <div className="relative z-10 mx-auto max-w-lg text-center">
                         {/* Logo */}
                         <div className="mb-6 flex justify-center">
-                            <div className="flex h-20 w-20 items-center justify-center rounded-2xl bg-white/15 backdrop-blur-lg">
+                            <div className="flex h-20 w-20 items-center justify-center rounded-2xl bg-white/15 dark:bg-slate-900/15 backdrop-blur-lg">
                                 <svg className="h-10 w-10 text-white" viewBox="0 0 24 24" fill="currentColor">
                                     <path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H5.17L4 17.17V4h16v12z"/>
                                 </svg>
@@ -88,13 +92,13 @@ export default function PublicChat() {
                 {/* Form Section */}
                 <div className="px-4 pb-8 sm:px-6">
                     <div className="mx-auto max-w-md">
-                        <div className="overflow-hidden rounded-xl bg-white shadow-lg">
+                        <div className="overflow-hidden rounded-xl bg-white dark:bg-slate-900 shadow-lg">
                             {/* Form Header */}
                             <div className="border-b border-gray-100 px-6 py-5">
-                                <h2 className="text-center text-base font-semibold text-gray-800">
+                                <h2 className="text-center text-base font-semibold text-slate-800 dark:text-slate-200">
                                     Isi data diri Anda
                                 </h2>
-                                <p className="mt-1.5 text-center text-xs text-gray-400">
+                                <p className="mt-1.5 text-center text-xs text-slate-400 dark:text-slate-500">
                                     Untuk memulai percakapan dengan customer service kami
                                 </p>
                             </div>
@@ -129,7 +133,7 @@ export default function PublicChat() {
                                         placeholder="Masukkan nomor rekam medis (jika ada)"
                                         onChange={(e) => setData('no_rm', e.target.value)}
                                     />
-                                    <p className="mt-1 text-xs text-gray-400">Opsional — untuk pasien yang sudah terdaftar</p>
+                                    <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">Opsional — untuk pasien yang sudah terdaftar</p>
                                     <InputError message={errors.no_rm} className="mt-2" />
                                 </div>
 
@@ -145,7 +149,7 @@ export default function PublicChat() {
                                         placeholder="Masukkan nomor telepon (opsional)"
                                         onChange={(e) => setData('phone', e.target.value)}
                                     />
-                                    <p className="mt-1 text-xs text-gray-400">Opsional — untuk menghubungi kembali jika perlu</p>
+                                    <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">Opsional — untuk menghubungi kembali jika perlu</p>
                                     <InputError message={errors.phone} className="mt-2" />
                                 </div>
 
@@ -153,7 +157,7 @@ export default function PublicChat() {
                                 <div>
                                     <InputLabel htmlFor="captcha_answer" value="Verifikasi Keamanan" />
                                     <div className="mt-1 flex items-center gap-3">
-                                        <div className="flex h-12 w-24 items-center justify-center rounded-lg bg-gray-100 text-lg font-bold text-gray-700 select-none">
+                                        <div className="flex h-12 w-24 items-center justify-center rounded-lg bg-slate-100 dark:bg-slate-900 text-lg font-bold text-slate-700 dark:text-slate-300 select-none">
                                             {captcha?.num1 ?? '?'} + {captcha?.num2 ?? '?'}
                                         </div>
                                         <TextInput
@@ -166,7 +170,7 @@ export default function PublicChat() {
                                             onChange={(e) => setData('captcha_answer', e.target.value)}
                                         />
                                     </div>
-                                    <p className="mt-1 text-xs text-gray-400">Masukkan hasil penjumlahan di atas</p>
+                                    <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">Masukkan hasil penjumlahan di atas</p>
                                     <InputError message={errors.captcha_answer} className="mt-2" />
                                 </div>
 
@@ -180,7 +184,7 @@ export default function PublicChat() {
                                 {/* Submit */}
                                 <PrimaryButton
                                     type="submit"
-                                    className="w-full justify-center bg-[#075E54] hover:bg-[#054d44] active:bg-[#043d36] transition-all duration-200"
+                                    className="w-full justify-center bg-brand-600 hover:bg-brand-700 active:bg-brand-800 transition-all duration-200"
                                     disabled={processing}
                                 >
                                     {processing ? (
@@ -205,30 +209,30 @@ export default function PublicChat() {
 
                         {/* Info Cards */}
                         <div className="mt-4 grid grid-cols-2 gap-3">
-                            <div className="rounded-lg bg-white p-3 shadow-sm">
-                                <div className="mb-1 flex h-8 w-8 items-center justify-center rounded-lg bg-[#D9FDD3]">
-                                    <svg className="h-4 w-4 text-[#075E54]" viewBox="0 0 24 24" fill="currentColor">
+                            <div className="rounded-lg bg-white dark:bg-slate-900 p-3 shadow-sm">
+                                <div className="mb-1 flex h-8 w-8 items-center justify-center rounded-lg bg-brand-600">
+                                    <svg className="h-4 w-4 text-brand-600 dark:text-brand-400" viewBox="0 0 24 24" fill="currentColor">
                                         <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/>
                                     </svg>
                                 </div>
-                                <p className="text-xs font-medium text-gray-700">Respon Cepat</p>
-                                <p className="mt-0.5 text-xs text-gray-400">Dibalas dalam hitungan menit</p>
+                                <p className="text-xs font-medium text-slate-700 dark:text-slate-300">Respon Cepat</p>
+                                <p className="mt-0.5 text-xs text-slate-400 dark:text-slate-500">Dibalas dalam hitungan menit</p>
                             </div>
-                            <div className="rounded-lg bg-white p-3 shadow-sm">
-                                <div className="mb-1 flex h-8 w-8 items-center justify-center rounded-lg bg-[#D9FDD3]">
-                                    <svg className="h-4 w-4 text-[#075E54]" viewBox="0 0 24 24" fill="currentColor">
+                            <div className="rounded-lg bg-white dark:bg-slate-900 p-3 shadow-sm">
+                                <div className="mb-1 flex h-8 w-8 items-center justify-center rounded-lg bg-brand-600">
+                                    <svg className="h-4 w-4 text-brand-600 dark:text-brand-400" viewBox="0 0 24 24" fill="currentColor">
                                         <path d="M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2z"/>
                                     </svg>
                                 </div>
-                                <p className="text-xs font-medium text-gray-700">Aman & Rahasia</p>
-                                <p className="mt-0.5 text-xs text-gray-400">Data Anda terjaga kerahasiaannya</p>
+                                <p className="text-xs font-medium text-slate-700 dark:text-slate-300">Aman & Rahasia</p>
+                                <p className="mt-0.5 text-xs text-slate-400 dark:text-slate-500">Data Anda terjaga kerahasiaannya</p>
                             </div>
                         </div>
                     </div>
                 </div>
 
                 {/* Footer */}
-                <div className="mt-auto bg-white px-4 py-3 text-center text-xs text-gray-400 border-t border-gray-200">
+                <div className="mt-auto bg-white dark:bg-slate-900 px-4 py-3 text-center text-xs text-slate-400 dark:text-slate-500 border-t border-slate-200 dark:border-slate-800">
                     &copy; {new Date().getFullYear()} RSMP Patrol. All rights reserved.
                 </div>
             </div>

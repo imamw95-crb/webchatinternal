@@ -25,6 +25,19 @@
         <link rel="preconnect" href="https://fonts.bunny.net">
         <link href="https://fonts.bunny.net/css?family=figtree:400,500,600&display=swap" rel="stylesheet" />
 
+        <!-- Theme (terapkan sebelum render agar tidak berkedip) -->
+        <script>
+            (function () {
+                try {
+                    var saved = localStorage.getItem('theme');
+                    var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+                    if (saved === 'dark' || (!saved && prefersDark)) {
+                        document.documentElement.classList.add('dark');
+                    }
+                } catch (e) { /* ignore */ }
+            })();
+        </script>
+
         <!-- Scripts -->
         @routes
         @viteReactRefresh

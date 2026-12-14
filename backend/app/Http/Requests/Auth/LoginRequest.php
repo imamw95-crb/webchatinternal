@@ -34,7 +34,7 @@ class LoginRequest extends FormRequest
 
         if ($loginType === 'petugas') {
             $rules['username'] = ['required', 'string'];
-            $rules['password'] = ['required', 'string', 'min:8'];
+            $rules['password'] = ['required', 'string'];
             $rules['remember'] = ['boolean'];
         } else {
             $rules['no_rm'] = ['required', 'string'];
@@ -75,6 +75,15 @@ class LoginRequest extends FormRequest
             ]);
         }
 
+        if (! Auth::user()->status_aktif) {
+            Auth::logout();
+            RateLimiter::hit($this->throttleKey());
+
+            throw ValidationException::withMessages([
+                'username' => 'Akun Anda tidak aktif. Hubungi administrator.',
+            ]);
+        }
+
         RateLimiter::clear($this->throttleKey());
     }
 
@@ -90,6 +99,12 @@ class LoginRequest extends FormRequest
         if (! $user) {
             throw ValidationException::withMessages([
                 'no_rm' => 'No. Rekam Medis tidak ditemukan.',
+            ]);
+        }
+
+        if (! $user->status_aktif) {
+            throw ValidationException::withMessages([
+                'no_rm' => 'Akun Anda tidak aktif. Hubungi administrator.',
             ]);
         }
 

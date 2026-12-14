@@ -29,7 +29,7 @@ export default function SwUpdateBanner() {
                 <span>🚀 Pembaruan tersedia!</span>
                 <button
                     onClick={handleUpdate}
-                    className="rounded-lg bg-white px-4 py-1.5 text-xs font-semibold text-indigo-600 transition hover:bg-indigo-50"
+                    className="rounded-lg bg-white dark:bg-slate-900 px-4 py-1.5 text-xs font-semibold text-indigo-600 transition hover:bg-indigo-50"
                 >
                     Perbarui
                 </button>

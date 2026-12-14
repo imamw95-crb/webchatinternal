@@ -18,7 +18,7 @@ const appName = import.meta.env.VITE_APP_NAME || 'Laravel';
             try {
                 const { StatusBar, Style } = await import('@capacitor/status-bar');
                 await StatusBar.setStyle({ style: Style.Dark });
-                await StatusBar.setBackgroundColor({ color: '#075E54' });
+                await StatusBar.setBackgroundColor({ color: '#2563eb' });
             } catch (_) {}
 
             // Minta izin notifikasi
